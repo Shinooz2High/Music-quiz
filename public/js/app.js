@@ -426,6 +426,77 @@ document.addEventListener('DOMContentLoaded', () => {
     }, duration);
   }
 
+  // ─── Custom Glassmorphic Confirm Modal ───────────────────────────────────
+
+  let confirmResolve = null;
+
+  function showConfirmModal({
+    icon = '⚠️',
+    title = 'Xác nhận',
+    message = '',
+    confirmText = 'Xác nhận',
+    cancelText = 'Huỷ',
+    confirmClass = 'btn-danger',
+  } = {}) {
+    const modal = document.getElementById('modal-confirm');
+    if (!modal) return Promise.resolve(false);
+
+    const iconEl = document.getElementById('confirm-modal-icon');
+    const titleEl = document.getElementById('confirm-modal-title');
+    const msgEl = document.getElementById('confirm-modal-message');
+    const okBtn = document.getElementById('btn-confirm-ok');
+    const cancelBtn = document.getElementById('btn-confirm-cancel');
+
+    if (iconEl) iconEl.textContent = icon;
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (okBtn) {
+      okBtn.textContent = confirmText;
+      okBtn.className = `btn ${confirmClass}`;
+    }
+    if (cancelBtn) cancelBtn.textContent = cancelText;
+
+    modal.hidden = false;
+    modal.style.display = 'flex';
+    if (cancelBtn) cancelBtn.focus();
+
+    return new Promise((resolve) => {
+      confirmResolve = resolve;
+    });
+  }
+
+  function closeConfirmModal(result) {
+    const modal = document.getElementById('modal-confirm');
+    if (modal) {
+      modal.hidden = true;
+      modal.style.display = 'none';
+    }
+    if (confirmResolve) {
+      const fn = confirmResolve;
+      confirmResolve = null;
+      fn(!!result);
+    }
+  }
+
+  // Bind modal buttons once
+  (() => {
+    const modal = document.getElementById('modal-confirm');
+    const okBtn = document.getElementById('btn-confirm-ok');
+    const cancelBtn = document.getElementById('btn-confirm-cancel');
+    if (okBtn) okBtn.addEventListener('click', () => closeConfirmModal(true));
+    if (cancelBtn) cancelBtn.addEventListener('click', () => closeConfirmModal(false));
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeConfirmModal(false);
+      });
+    }
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && confirmResolve) {
+        closeConfirmModal(false);
+      }
+    });
+  })();
+
   // ─── Loading Overlay ──────────────────────────────────────────────────────
 
   let loadingTimeout = null;
@@ -1873,8 +1944,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnBackHost = document.getElementById('btn-back-host');
     if (btnBackHost) {
-      btnBackHost.addEventListener('click', () => {
-        if (confirm('Rời phòng?')) {
+      btnBackHost.addEventListener('click', async () => {
+        const ok = await showConfirmModal({
+          icon: '🚪',
+          title: 'Rời phòng chơi?',
+          message: 'Nếu rời phòng, tất cả người chơi và màn hình LED sẽ ngắt kết nối.',
+          confirmText: 'Rời phòng',
+          cancelText: 'Ở lại',
+          confirmClass: 'btn-danger',
+        });
+        if (ok) {
           socket.disconnect();
           window.location.reload();
         }
@@ -2055,9 +2134,17 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    function triggerEndGame() {
+    async function triggerEndGame() {
       if (!isHost) return;
-      if (confirm('Kết thúc trò chơi ngay và hiển thị bảng xếp hạng chung cuộc?')) {
+      const ok = await showConfirmModal({
+        icon: '🏁',
+        title: 'Kết thúc trò chơi?',
+        message: 'Hệ thống sẽ chốt điểm ngay và hiển thị bục vinh danh Top 3 chung cuộc.',
+        confirmText: 'Kết thúc ngay',
+        cancelText: 'Chơi tiếp',
+        confirmClass: 'btn-danger',
+      });
+      if (ok) {
         socket.emit('end-game', (res) => {
           if (!res || !res.success) {
             showToast('Không thể kết thúc trò chơi.', 'error');
@@ -2460,13 +2547,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Delegated Kick Player Handler (Host only) ──
 
-    document.addEventListener('click', (e) => {
+    document.addEventListener('click', async (e) => {
       const kickBtn = e.target.closest('[data-kick-id]');
       if (!kickBtn || !isHost || isDisplay) return;
       const targetId = kickBtn.getAttribute('data-kick-id');
       const targetName = kickBtn.getAttribute('data-kick-name') || 'người chơi này';
       if (!targetId) return;
-      if (confirm(`Mời "${targetName}" ra khỏi phòng?`)) {
+      const ok = await showConfirmModal({
+        icon: '🚫',
+        title: 'Mời ra khỏi phòng?',
+        message: `Bạn có chắc muốn mời "${targetName}" ra khỏi phòng chơi không?`,
+        confirmText: 'Mời ra ngoài',
+        cancelText: 'Huỷ',
+        confirmClass: 'btn-danger',
+      });
+      if (ok) {
         socket.emit('kick-player', { playerId: targetId }, (res) => {
           if (res && res.success) {
             showToast(`🚫 Đã mời "${res.kickedPlayerName || targetName}" ra khỏi phòng.`, 'info', 2500);

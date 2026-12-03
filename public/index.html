@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=16" />
+  <link rel="stylesheet" href="/css/style.css?v=17" />
 </head>
 <body>
   <!-- Christmas Snowy Minecraft Wallpaper Background + Adjustable Blur (Default 17px) -->
@@ -1426,6 +1426,19 @@
     </div>
   </div>
 
+  <!-- Custom Glassmorphic Confirm Modal (replaces native browser confirm()) -->
+  <div id="modal-confirm" class="modal-confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" hidden style="display:none">
+    <div class="confirm-card">
+      <div id="confirm-modal-icon" class="confirm-icon">🚪</div>
+      <h3 id="confirm-modal-title" class="confirm-title">Xác nhận</h3>
+      <p id="confirm-modal-message" class="confirm-message"></p>
+      <div class="confirm-actions">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-ghost">Huỷ</button>
+        <button type="button" id="btn-confirm-ok" class="btn btn-danger">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast notification container -->
   <div id="toast-container" class="toast-container"></div>
 
@@ -1455,6 +1468,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=16"></script>
+  <script src="/js/app.js?v=17"></script>
 </body>
 </html>
