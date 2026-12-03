@@ -2542,8 +2542,7 @@ body.display-mode .theme-switcher {
   display: none;
 }
 
-.christmas-video-bg .christmas-bg-poster-img,
-.christmas-video-bg video {
+.christmas-video-bg .christmas-bg-poster-img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2552,12 +2551,30 @@ body.display-mode .theme-switcher {
   object-position: center center;
   display: block;
   filter: blur(var(--bg-video-blur, 17px));
-  transform: scale(1.08);
+  transform: scale(1.36);
   transition: filter 0.15s ease;
 }
 
-.christmas-video-bg video:not([src]) {
-  display: none;
+.christmas-bg-yt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.christmas-bg-yt iframe {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 177.78vh);
+  height: max(100vh, 56.25vw);
+  border: 0;
+  pointer-events: none;
+  filter: blur(var(--bg-video-blur, 17px));
+  transform: translate(-50%, -50%) scale(1.18);
+  transition: filter 0.15s ease;
 }
 
 /* Top-10 Expandable Leaderboard Controls */

@@ -134,8 +134,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // 2. Unmute và Play trực tiếp qua postMessage vào iframe
-    const iframes = document.querySelectorAll('#yt-player-target iframe, iframe[src*="youtube.com"]');
+    // 2. Unmute và Play trực tiếp qua postMessage vào iframe phát nhạc (không đụng video nền YouTube)
+    const iframes = document.querySelectorAll('#yt-player-target iframe');
     iframes.forEach(iframe => {
       if (iframe && iframe.contentWindow) {
         try {
@@ -1424,24 +1424,22 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.classList.toggle('active', btn.dataset.themeChoice === valid);
       });
 
-      const bgVideo = document.getElementById('christmas-bg-video');
+      const bgYtHost = document.getElementById('christmas-bg-yt');
       const useFullVideo = isDisplay || isHost || window.innerWidth >= 768;
       if (valid === 'christmas') {
         startSnow();
-        if (bgVideo && useFullVideo) {
-          if (!bgVideo.getAttribute('src') && bgVideo.dataset.src) {
-            bgVideo.src = bgVideo.dataset.src;
+        if (bgYtHost && useFullVideo) {
+          if (!bgYtHost.querySelector('iframe')) {
+            const ytBgId = '5DKUqya8IRw';
+            bgYtHost.innerHTML = `<iframe id="christmas-bg-yt-iframe" src="https://www.youtube.com/embed/${ytBgId}?autoplay=1&mute=1&loop=1&playlist=${ytBgId}&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&vq=medium" title="Christmas Background" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>`;
           }
-          bgVideo.muted = true;
-          const vp = bgVideo.play();
-          if (vp && typeof vp.catch === 'function') vp.catch(() => {});
-        } else if (bgVideo) {
-          try { bgVideo.pause(); } catch (e) {}
+        } else if (bgYtHost) {
+          bgYtHost.innerHTML = '';
         }
       } else {
         stopSnow();
-        if (bgVideo) {
-          try { bgVideo.pause(); } catch (e) {}
+        if (bgYtHost) {
+          bgYtHost.innerHTML = '';
         }
       }
 

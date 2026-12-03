@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=17" />
+  <link rel="stylesheet" href="/css/style.css?v=18" />
 </head>
 <body>
   <!-- Theme Switcher Button (Top-Left, hidden on LED Display mode) -->
@@ -46,10 +46,10 @@
   <!-- Gentle Falling Snow Canvas (Active only in Christmas Theme) -->
   <canvas id="christmas-snow" class="christmas-snow" aria-hidden="true"></canvas>
 
-  <!-- Christmas Live Video Background (Video on Desktop/LED, lightweight 56KB poster on Mobile) -->
+  <!-- Christmas Live Video Background (YouTube 5DKUqya8IRw muted on Desktop/LED, lightweight 14KB clean frame on Mobile) -->
   <div id="christmas-video-bg" class="christmas-video-bg" aria-hidden="true">
     <img class="christmas-bg-poster-img" src="/media/christmas-bg-poster.jpg" alt="" />
-    <video id="christmas-bg-video" muted loop playsinline preload="none" data-src="/media/christmas-bg.mp4" poster="/media/christmas-bg-poster.jpg"></video>
+    <div id="christmas-bg-yt" class="christmas-bg-yt"></div>
     <div class="christmas-video-scrim"></div>
   </div>
   <!-- Ambient Aurora Orbs for Glassmorphism -->
@@ -1682,6 +1682,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=18"></script>
+  <script src="/js/app.js?v=19"></script>
 </body>
 </html>
