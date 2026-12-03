@@ -2542,15 +2542,58 @@ body.display-mode .theme-switcher {
   display: none;
 }
 
+.christmas-video-bg .christmas-bg-poster-img,
 .christmas-video-bg video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center center;
   display: block;
-  filter: blur(var(--bg-video-blur, 6px));
-  transform: scale(1.06);
+  filter: blur(var(--bg-video-blur, 17px));
+  transform: scale(1.08);
   transition: filter 0.15s ease;
+}
+
+.christmas-video-bg video:not([src]) {
+  display: none;
+}
+
+/* Top-10 Expandable Leaderboard Controls */
+.lb-expand-row {
+  list-style: none !important;
+  display: flex !important;
+  justify-content: center !important;
+  gap: 8px;
+  padding: 6px 0 2px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+.lb-expand-row::before {
+  display: none !important;
+  content: none !important;
+}
+
+.btn-lb-more {
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  font-family: var(--font-family);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.btn-lb-more:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: translateY(-1px);
 }
 
 .christmas-video-scrim {

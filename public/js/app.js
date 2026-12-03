@@ -942,16 +942,31 @@ document.addEventListener('DOMContentLoaded', () => {
     ).join('');
   }
 
+  const leaderboardLimits = new Map();
+  const leaderboardCache = new Map();
+
+  function getLeaderboardLimit(targetEl) {
+    if (!targetEl || !targetEl.id) return 10;
+    return leaderboardLimits.get(targetEl.id) || 10;
+  }
+
   function renderDisplayLeaderboard(targetEl, leaderboard, emptyText = 'Chưa có người chơi — Quét QR ở góc để tham gia ngay (0đ)!') {
     if (!targetEl) return;
     const list = leaderboard || [];
+    if (targetEl.id) {
+      leaderboardCache.set(targetEl.id, { list, emptyText, mode: 'display' });
+    }
     if (list.length === 0) {
       targetEl.innerHTML = `<li class="display-empty-msg">${escapeHtml(emptyText)}</li>`;
       return;
     }
 
+    const limit = getLeaderboardLimit(targetEl);
+    const visible = list.slice(0, limit);
+    const remaining = list.length - visible.length;
+
     const medals = ['🥇', '🥈', '🥉'];
-    targetEl.innerHTML = list.map((p, idx) => {
+    let html = visible.map((p, idx) => {
       const rankLabel = idx < 3 ? medals[idx] : `#${idx + 1}`;
       const topClass = idx < 3 ? `top-${idx + 1}` : '';
       const fastHtml = p.fastestTime != null
@@ -970,6 +985,16 @@ document.addEventListener('DOMContentLoaded', () => {
         </li>
       `;
     }).join('');
+
+    if (targetEl.id && (remaining > 0 || limit > 10)) {
+      const nextStep = Math.min(10, remaining);
+      html += `<li class="lb-expand-row">
+        ${remaining > 0 ? `<button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(targetEl.id)}">▼ Xem thêm ${nextStep} người (còn ${remaining})</button>` : ''}
+        ${limit > 10 ? `<button type="button" class="btn-lb-more" data-lb-reset="${escapeHtml(targetEl.id)}">▲ Thu gọn Top 10</button>` : ''}
+      </li>`;
+    }
+
+    targetEl.innerHTML = html;
   }
 
   function renderDisplayFastestList(targetEl, fastestList, emptyText = '⏳ Đang chờ người đầu tiên đoán đúng...') {
@@ -1169,12 +1194,27 @@ document.addEventListener('DOMContentLoaded', () => {
       }).join('');
     }
 
-    // Leaderboard sidebar
+    // Leaderboard sidebar (Top 10 mặc định, mở rộng +10 người mỗi lần bấm)
     const lbList = document.getElementById('leaderboard-list') || document.getElementById('results-leaderboard');
     if (lbList) {
-      lbList.innerHTML = data.leaderboard.map(p =>
+      const fullLb = data.leaderboard || [];
+      if (lbList.id) {
+        leaderboardCache.set(lbList.id, { list: fullLb, mode: 'mini' });
+      }
+      const limit = getLeaderboardLimit(lbList);
+      const visibleLb = fullLb.slice(0, limit);
+      const remaining = fullLb.length - visibleLb.length;
+      let lbHtml = visibleLb.map(p =>
         `<li><span class="lb-name">${escapeHtml(p.name)}</span><span class="lb-score">${p.score} điểm</span></li>`
       ).join('');
+      if (lbList.id && (remaining > 0 || limit > 10)) {
+        const nextStep = Math.min(10, remaining);
+        lbHtml += `<li class="lb-expand-row">
+          ${remaining > 0 ? `<button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(lbList.id)}">▼ Xem thêm ${nextStep} người (còn ${remaining})</button>` : ''}
+          ${limit > 10 ? `<button type="button" class="btn-lb-more" data-lb-reset="${escapeHtml(lbList.id)}">▲ Thu gọn Top 10</button>` : ''}
+        </li>`;
+      }
+      lbList.innerHTML = lbHtml;
     }
 
     // Show continue & end-game buttons only for host
@@ -1290,7 +1330,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     let currentTheme = 'christmas';
-    let currentBgBlur = 6;
+    let currentBgBlur = 17;
     let snowRaf = 0;
     let snowFlakes = [];
 
@@ -1385,12 +1425,18 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       const bgVideo = document.getElementById('christmas-bg-video');
+      const useFullVideo = isDisplay || isHost || window.innerWidth >= 768;
       if (valid === 'christmas') {
         startSnow();
-        if (bgVideo) {
+        if (bgVideo && useFullVideo) {
+          if (!bgVideo.getAttribute('src') && bgVideo.dataset.src) {
+            bgVideo.src = bgVideo.dataset.src;
+          }
           bgVideo.muted = true;
           const vp = bgVideo.play();
           if (vp && typeof vp.catch === 'function') vp.catch(() => {});
+        } else if (bgVideo) {
+          try { bgVideo.pause(); } catch (e) {}
         }
       } else {
         stopSnow();
@@ -1423,9 +1469,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Khởi tạo theme & độ mờ video đã lưu (mặc định là Giáng Sinh 🎄, blur 6px)
+    // Khởi tạo theme & độ mờ video đã lưu (mặc định là Giáng Sinh 🎄, blur 17px)
     let savedTheme = 'christmas';
-    let savedBlur = 6;
+    let savedBlur = 17;
     try {
       savedTheme = localStorage.getItem('mq_theme') || 'christmas';
       const storedBlur = localStorage.getItem('mq_bg_blur');
@@ -1482,8 +1528,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // Connect to the Socket.IO server
-    socket = io();
+    // Connect to the Socket.IO server (ưu tiên WebSocket trực tiếp để tối ưu 150+ học sinh)
+    socket = io({ transports: ['websocket', 'polling'] });
 
     // Cache audio element references
     hostAudio = document.getElementById('host-audio');
@@ -2634,9 +2680,63 @@ document.addEventListener('DOMContentLoaded', () => {
       showScreen('screen-game-over');
     });
 
-    // ── Delegated Kick Player Handler (Host only) ──
+    // ── Delegated Leaderboard Expand (+10) & Kick Player Handler ──
 
     document.addEventListener('click', (e) => {
+      const moreBtn = e.target.closest('[data-lb-more]');
+      if (moreBtn) {
+        const id = moreBtn.getAttribute('data-lb-more');
+        const target = id ? document.getElementById(id) : null;
+        const cached = id ? leaderboardCache.get(id) : null;
+        if (target && cached) {
+          leaderboardLimits.set(id, (leaderboardLimits.get(id) || 10) + 10);
+          if (cached.mode === 'display') {
+            renderDisplayLeaderboard(target, cached.list, cached.emptyText);
+          } else {
+            const fullLb = cached.list || [];
+            const newLimit = leaderboardLimits.get(id) || 10;
+            const visibleLb = fullLb.slice(0, newLimit);
+            const remaining = fullLb.length - visibleLb.length;
+            let lbHtml = visibleLb.map(p =>
+              `<li><span class="lb-name">${escapeHtml(p.name)}</span><span class="lb-score">${p.score} điểm</span></li>`
+            ).join('');
+            if (remaining > 0 || newLimit > 10) {
+              lbHtml += `<li class="lb-expand-row">
+                ${remaining > 0 ? `<button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(id)}">▼ Xem thêm ${Math.min(10, remaining)} người (còn ${remaining})</button>` : ''}
+                ${newLimit > 10 ? `<button type="button" class="btn-lb-more" data-lb-reset="${escapeHtml(id)}">▲ Thu gọn Top 10</button>` : ''}
+              </li>`;
+            }
+            target.innerHTML = lbHtml;
+          }
+        }
+        return;
+      }
+
+      const resetBtn = e.target.closest('[data-lb-reset]');
+      if (resetBtn) {
+        const id = resetBtn.getAttribute('data-lb-reset');
+        const target = id ? document.getElementById(id) : null;
+        const cached = id ? leaderboardCache.get(id) : null;
+        if (target && cached) {
+          leaderboardLimits.set(id, 10);
+          if (cached.mode === 'display') {
+            renderDisplayLeaderboard(target, cached.list, cached.emptyText);
+          } else {
+            const fullLb = cached.list || [];
+            const visibleLb = fullLb.slice(0, 10);
+            const remaining = fullLb.length - visibleLb.length;
+            let lbHtml = visibleLb.map(p =>
+              `<li><span class="lb-name">${escapeHtml(p.name)}</span><span class="lb-score">${p.score} điểm</span></li>`
+            ).join('');
+            if (remaining > 0) {
+              lbHtml += `<li class="lb-expand-row"><button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(id)}">▼ Xem thêm ${Math.min(10, remaining)} người (còn ${remaining})</button></li>`;
+            }
+            target.innerHTML = lbHtml;
+          }
+        }
+        return;
+      }
+
       const kickBtn = e.target.closest('[data-kick-id]');
       if (!kickBtn || !isHost || isDisplay) return;
       const targetId = kickBtn.getAttribute('data-kick-id');
