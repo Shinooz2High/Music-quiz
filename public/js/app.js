@@ -196,7 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
     stopYouTube();
 
     const safeStart = Math.max(0, Math.floor(startSec || 0));
-    const safeClip = Math.max(10, Math.min(15, Math.floor(clipSeconds || 15)));
+    const safeClip = Math.max(5, Math.min(180, Math.floor(clipSeconds || 20)));
     const endSec = safeStart + safeClip;
     const origin = encodeURIComponent(window.location.origin);
 
@@ -287,7 +287,9 @@ document.addEventListener('DOMContentLoaded', () => {
       window.syncU007.setPlay(true);
     }
 
-    const clipSeconds = Math.max(10, Math.min(15, currentRoundDuration || 15));
+    const clipSeconds = mode === 'preview'
+      ? 15
+      : Math.max(5, Math.min(180, currentRoundDuration || 20));
     const ytId = extractYouTubeId(url);
     if (ytId) {
       // ── Phát âm thanh YouTube (xoá video cũ, giới hạn 10-15s) ──
@@ -1911,6 +1913,57 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    // ── Custom Duration Picker (10..60s + Custom Input) ──
+
+    const durationPillsEl = document.getElementById('duration-pills');
+    const durationHiddenEl = document.getElementById('round-duration');
+    const durationBadgeEl = document.getElementById('duration-selected-badge');
+    const durationCustomWrap = document.getElementById('duration-custom-wrap');
+    const durationCustomInput = document.getElementById('duration-custom-input');
+
+    function setSelectedDuration(sec) {
+      const clamped = Math.max(5, Math.min(180, parseInt(sec, 10) || 20));
+      if (durationHiddenEl) durationHiddenEl.value = String(clamped);
+      if (durationBadgeEl) durationBadgeEl.textContent = `${clamped}s`;
+    }
+
+    if (durationPillsEl) {
+      durationPillsEl.addEventListener('click', (e) => {
+        const pill = e.target.closest('.duration-pill');
+        if (!pill) return;
+        durationPillsEl.querySelectorAll('.duration-pill').forEach(p => p.classList.remove('active'));
+        pill.classList.add('active');
+
+        const val = pill.getAttribute('data-duration');
+        if (val === 'custom') {
+          if (durationCustomWrap) durationCustomWrap.hidden = false;
+          if (durationCustomInput) {
+            durationCustomInput.focus();
+            durationCustomInput.select();
+            setSelectedDuration(durationCustomInput.value);
+          }
+        } else {
+          if (durationCustomWrap) durationCustomWrap.hidden = true;
+          if (durationCustomInput) durationCustomInput.value = val;
+          setSelectedDuration(val);
+        }
+      });
+    }
+
+    if (durationCustomInput) {
+      durationCustomInput.addEventListener('input', () => {
+        const raw = parseInt(durationCustomInput.value, 10);
+        if (!isNaN(raw) && raw >= 5 && raw <= 180) {
+          setSelectedDuration(raw);
+        }
+      });
+      durationCustomInput.addEventListener('blur', () => {
+        const clamped = Math.max(5, Math.min(180, parseInt(durationCustomInput.value, 10) || 20));
+        durationCustomInput.value = String(clamped);
+        setSelectedDuration(clamped);
+      });
+    }
+
     // ── Start Game Button ──
 
     const btnStartGame = document.getElementById('btn-start-game');
@@ -1920,7 +1973,7 @@ document.addEventListener('DOMContentLoaded', () => {
         forceUnmuteAudio();
 
         const durationSelect = document.getElementById('round-duration');
-        const duration = durationSelect ? parseInt(durationSelect.value, 10) : 30;
+        const duration = durationSelect ? Math.max(5, Math.min(180, parseInt(durationSelect.value, 10) || 20)) : 20;
 
         showLoading();
         socket.emit('start-game', { duration }, (response) => {

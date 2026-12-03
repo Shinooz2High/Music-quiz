@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=17" />
+  <link rel="stylesheet" href="/css/style.css?v=19" />
 </head>
 <body>
   <!-- Christmas Snowy Minecraft Wallpaper Background + Adjustable Blur (Default 17px) -->
@@ -771,15 +771,35 @@
         </div>
       </div>
 
-      <!-- Settings -->
-      <div class="card w-full flex-row" style="justify-content:space-between;align-items:center">
-        <label for="round-duration">⏱️ Thời gian mỗi câu:</label>
-        <select id="round-duration">
-          <option value="10">10s</option>
-          <option value="15" selected>15s (Nhanh, mượt)</option>
-          <option value="20">20s</option>
-          <option value="30">30s</option>
-        </select>
+      <!-- Settings: Custom Glassmorphic Duration Picker -->
+      <div class="card w-full duration-picker-card">
+        <div class="duration-header">
+          <label for="duration-custom-input" class="duration-label">⏱️ Thời gian mỗi câu</label>
+          <span id="duration-selected-badge" class="duration-selected-badge">20s</span>
+        </div>
+        <div class="duration-pills" id="duration-pills" role="radiogroup" aria-label="Chọn thời gian mỗi câu">
+          <button type="button" class="duration-pill" data-duration="10">10s</button>
+          <button type="button" class="duration-pill active" data-duration="20">20s</button>
+          <button type="button" class="duration-pill" data-duration="30">30s</button>
+          <button type="button" class="duration-pill" data-duration="40">40s</button>
+          <button type="button" class="duration-pill" data-duration="50">50s</button>
+          <button type="button" class="duration-pill" data-duration="60">60s</button>
+          <button type="button" class="duration-pill duration-pill-custom" data-duration="custom">✏️ Tuỳ chọn</button>
+        </div>
+        <div id="duration-custom-wrap" class="duration-custom-wrap" hidden>
+          <input
+            type="number"
+            id="duration-custom-input"
+            class="input-large duration-custom-input"
+            min="5"
+            max="180"
+            step="1"
+            value="20"
+            placeholder="Nhập số giây (5 - 180)..."
+          />
+          <span class="duration-custom-unit">giây</span>
+        </div>
+        <input type="hidden" id="round-duration" value="20" />
       </div>
 
       <button id="btn-start-game" class="btn btn-primary btn-large" disabled>🚀 Bắt đầu trò chơi</button>
@@ -1468,6 +1488,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=18"></script>
+  <script src="/js/app.js?v=19"></script>
 </body>
 </html>

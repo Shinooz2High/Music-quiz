@@ -1053,7 +1053,7 @@ io.on('connection', (socket) => {
     }
 
     if (data && data.duration) {
-      room.roundDuration = Math.max(5, Math.min(120, parseInt(data.duration, 10) || 30));
+      room.roundDuration = Math.max(5, Math.min(180, parseInt(data.duration, 10) || 20));
     }
 
     // Kiểm tra có bài hát (cho phép bắt đầu ngay cả khi người chơi sẽ vào sau qua QR ở góc)
