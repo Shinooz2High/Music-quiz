@@ -1437,7 +1437,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (bgYtHost && useFullVideo) {
           if (!bgYtHost.querySelector('iframe')) {
             const ytBgId = '5DKUqya8IRw';
-            bgYtHost.innerHTML = `<iframe id="christmas-bg-yt-iframe" src="https://www.youtube.com/embed/${ytBgId}?autoplay=1&mute=1&loop=1&playlist=${ytBgId}&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&vq=medium" title="Christmas Background" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>`;
+            // Chỉ lặp 12 giây (60s -> 72s) ở chất lượng nhẹ (360p, blur 17px nhìn vẫn mịn như 4K) để giảm tải tối đa GPU/RAM
+            bgYtHost.innerHTML = `<iframe id="christmas-bg-yt-iframe" src="https://www.youtube.com/embed/${ytBgId}?autoplay=1&mute=1&loop=1&playlist=${ytBgId}&start=60&end=72&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&vq=small" title="Christmas Background" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>`;
           }
         } else if (bgYtHost) {
           bgYtHost.innerHTML = '';
@@ -2285,14 +2286,6 @@ document.addEventListener('DOMContentLoaded', () => {
       btnStopPreview.addEventListener('click', () => {
         stopAllGameAudio();
         showToast('Đã dừng nghe thử', 'info');
-      });
-    }
-
-    // Nút bật tiếng YouTube cũ (hỗ trợ tương thích ngược)
-    const btnYtUnmute = document.getElementById('btn-yt-unmute');
-    if (btnYtUnmute) {
-      btnYtUnmute.addEventListener('click', () => {
-        forceUnmuteAudio();
       });
     }
 
