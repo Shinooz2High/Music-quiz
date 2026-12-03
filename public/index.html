@@ -3,146 +3,77 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🎵 Music Quiz</title>
+  <title>🎄 Music Quiz — Happy Friday</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=15" />
+  <link rel="stylesheet" href="/css/style.css?v=16" />
 </head>
 <body>
-  <!-- Lucian UX/UI Prompt #371 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#371 -->
-  <style>
-  .u371-bg{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;overflow:hidden;opacity:0.42}
-  body.display-mode .u371-bg{opacity:0.5}
-  .u371-bg-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
-  .u371-bg-pk{position:absolute;left:0;top:0;transform:translate(-50%,-130%);padding:2px 7px;border-radius:6px;background:rgba(139,92,246,0.32);border:1px solid rgba(255,255,255,0.22);color:#f4f0e8;font:700 10px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;pointer-events:none;animation:u371-bg-in .4s cubic-bezier(.34,1.45,.64,1)}
-  .u371-bg-pk::after{content:"▲";position:absolute;left:50%;top:100%;transform:translateX(-50%);font-size:8px;color:rgba(196,181,253,0.75)}
-  @keyframes u371-bg-in{from{opacity:0;transform:translate(-50%,-90%)}}
-  </style>
-  <div id="u371-bg" class="u371-bg" aria-hidden="true"><canvas class="u371-bg-cv"></canvas></div>
+  <!-- Christmas Snowy Minecraft Wallpaper Background + Adjustable Blur (Default 17px) -->
+  <div id="xmas-bg-layer" class="xmas-bg-layer" aria-hidden="true">
+    <div class="xmas-bg-image"></div>
+    <div class="xmas-bg-vignette"></div>
+    <div class="xmas-snow" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <!-- Floating Background Blur Slider (Bottom-Left, Default 17px) -->
+  <div id="bg-blur-control" class="bg-blur-control" aria-label="Chỉnh độ mờ hình nền">
+    <button type="button" id="btn-blur-toggle" class="blur-toggle-btn" title="Mở / Thu gọn thanh chỉnh độ mờ nền">❄️ Mờ nền: <strong id="bg-blur-val">17px</strong></button>
+    <div id="bg-blur-panel" class="bg-blur-panel">
+      <input type="range" id="bg-blur-slider" min="0" max="30" step="1" value="17" aria-label="Độ mờ hình nền (px)" />
+      <button type="button" id="btn-blur-reset" class="blur-reset-btn" title="Đặt lại mặc định 17px">17px</button>
+    </div>
+  </div>
+
   <script>
   (function () {
-    var root = document.getElementById('u371-bg');
-    var cv = root && root.querySelector('.u371-bg-cv');
-    var cx = cv && cv.getContext ? cv.getContext('2d') : null;
-    if (!cx) return;
-    var rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var W = 1280, H = 720, GX = 48, GY = 30, sx = 1, sy = 1, hgt = new Float32Array(1);
-    var peaks = [], hover = null, hoverK = 0, t = 0, LV = 9, raf = 0, last = 0, acc = 0;
+    var DEFAULT_BLUR = 17;
+    var KEY = 'mq_bg_blur_px';
+    var slider = document.getElementById('bg-blur-slider');
+    var valEl = document.getElementById('bg-blur-val');
+    var ctrl = document.getElementById('bg-blur-control');
+    var toggleBtn = document.getElementById('btn-blur-toggle');
+    var resetBtn = document.getElementById('btn-blur-reset');
 
-    // Pre-allocated marching-squares edge lookup (0=top, 1=rt, 2=bt, 3=lf) — zero GC per cell
-    var MS_LUT = [
-      null, [3,2], [2,1], [3,1], [0,1], [3,0,2,1], [0,2], [3,0],
-      [3,0], [0,2], [3,2,0,1], [0,1], [3,1], [2,1], [3,2], null
-    ];
-
-    function resize() {
-      W = window.innerWidth || 1280;
-      H = window.innerHeight || 720;
-      cv.width = W; cv.height = H;
-      GX = W < 640 ? 30 : 48;
-      GY = Math.max(20, Math.round(GX * (H / Math.max(1, W))));
-      sx = W / (GX - 1); sy = H / (GY - 1);
-      hgt = new Float32Array(GX * GY);
-      field(); contours();
+    function applyBlur(px) {
+      var n = Math.max(0, Math.min(30, parseInt(px, 10)));
+      if (isNaN(n)) n = DEFAULT_BLUR;
+      document.documentElement.style.setProperty('--bg-blur', n + 'px');
+      if (slider) slider.value = String(n);
+      if (valEl) valEl.textContent = n + 'px';
+      try { localStorage.setItem(KEY, String(n)); } catch (e) {}
     }
 
-    function field() {
-      var radHover = Math.max(18000, W * H * 0.025);
-      var radPeak = Math.max(16000, W * H * 0.02);
-      var pLen = peaks.length;
-      for (var j = 0; j < GY; j++) {
-        var y = j * sy, row = j * GX;
-        var cosY = Math.cos(y * 0.0095 - t * 0.2);
-        for (var i = 0; i < GX; i++) {
-          var x = i * sx;
-          var v = 0.42
-            + 0.16 * Math.sin(x * 0.0085 + t * 0.25) * cosY
-            + 0.10 * Math.sin((x + y) * 0.006 + t * 0.15)
-            + 0.07 * Math.cos(x * 0.017 - y * 0.013 + t * 0.3);
-          if (hover && hoverK > 0.01) {
-            var dx = x - hover.x, dy = y - hover.y;
-            v += 0.30 * hoverK * Math.exp(-(dx * dx + dy * dy) / radHover);
-          }
-          for (var pIdx = 0; pIdx < pLen; pIdx++) {
-            var p = peaks[pIdx], pdx = x - p.x, pdy = y - p.y;
-            v += 0.38 * p.k * Math.exp(-(pdx * pdx + pdy * pdy) / (radPeak * p.s));
-          }
-          hgt[row + i] = v;
-        }
-      }
+    var saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    applyBlur(saved !== null ? saved : DEFAULT_BLUR);
+
+    if (ctrl && window.innerWidth < 768) {
+      ctrl.classList.add('collapsed');
     }
 
-    function contours() {
-      cx.clearRect(0, 0, W, H);
-      var ex = [0, 0, 0, 0], ey = [0, 0, 0, 0];
-      for (var l = 1; l < LV; l++) {
-        var lev = (l / LV) * 1.15, bold = l % 3 === 0, warm = l / LV;
-        cx.strokeStyle = 'hsl(' + ((195 + warm * 135) % 360).toFixed(0) + ' ' + (55 + warm * 25).toFixed(0) + '% ' + (bold ? 72 : 58) + '%)';
-        cx.lineWidth = bold ? 1.4 : 0.85;
-        cx.globalAlpha = bold ? 0.68 : 0.38;
-        cx.beginPath();
-        for (var j = 0; j < GY - 1; j++) {
-          var r0 = j * GX, r1 = r0 + GX, y = j * sy;
-          for (var i = 0; i < GX - 1; i++) {
-            var a = hgt[r0 + i], b = hgt[r0 + i + 1], c = hgt[r1 + i + 1], d = hgt[r1 + i];
-            var code = (a > lev ? 8 : 0) | (b > lev ? 4 : 0) | (c > lev ? 2 : 0) | (d > lev ? 1 : 0);
-            var segs = MS_LUT[code];
-            if (!segs) continue;
-            var x = i * sx;
-            ex[0] = x + sx * (lev - a) / (b - a); ey[0] = y;
-            ex[1] = x + sx;                       ey[1] = y + sy * (lev - b) / (c - b);
-            ex[2] = x + sx * (lev - d) / (c - d); ey[2] = y + sy;
-            ex[3] = x;                            ey[3] = y + sy * (lev - a) / (d - a);
-            for (var s = 0; s < segs.length; s += 2) {
-              cx.moveTo(ex[segs[s]], ey[segs[s]]);
-              cx.lineTo(ex[segs[s + 1]], ey[segs[s + 1]]);
-            }
-          }
-        }
-        cx.stroke();
-      }
-      cx.globalAlpha = 1;
+    if (slider) {
+      slider.addEventListener('input', function () {
+        applyBlur(slider.value);
+      });
     }
-
-    function frame(now) {
-      raf = 0;
-      if (!root.isConnected || document.hidden) return;
-      var dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
-      last = now; t += dt; acc += dt;
-      hoverK += ((hover ? 1 : 0) - hoverK) * Math.min(1, dt * 3);
-      for (var pIdx = 0; pIdx < peaks.length; pIdx++) {
-        peaks[pIdx].k += (1 - peaks[pIdx].k) * Math.min(1, dt * 2.5);
-      }
-      if (acc > 0.055) { acc = 0; field(); contours(); }
-      raf = requestAnimationFrame(frame);
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        applyBlur(DEFAULT_BLUR);
+      });
     }
-
-    function run() {
-      if (rm) { hoverK = hover ? 1 : 0; peaks.forEach(function (p) { p.k = 1; }); field(); contours(); return; }
-      if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (toggleBtn && ctrl) {
+      toggleBtn.addEventListener('click', function () {
+        ctrl.classList.toggle('collapsed');
+      });
     }
-
-    window.addEventListener('pointermove', function (e) { hover = { x: e.clientX, y: e.clientY }; if (rm) run(); }, { passive: true });
-    window.addEventListener('pointerleave', function () { hover = null; if (rm) run(); });
-    window.addEventListener('pointerdown', function (e) {
-      if (e.target && e.target.closest && e.target.closest('button,input,select,textarea,a,.card,.modal-fullscreen-qr,.corner-join-widget,.display-corner-qr,.u205,.u002,.u001,.u007')) return;
-      if (peaks.length >= 3) { var old = peaks.shift(); if (old.tag) old.tag.remove(); }
-      var p = { x: e.clientX, y: e.clientY, k: 0, s: 0.8 + Math.random() * 0.6 };
-      p.tag = document.createElement('span'); p.tag.className = 'u371-bg-pk';
-      p.tag.style.left = p.x + 'px'; p.tag.style.top = p.y + 'px';
-      p.tag.textContent = (680 + Math.round(Math.random() * 900)) + 'm';
-      root.appendChild(p.tag); peaks.push(p);
-      if (rm) run();
-    }, { passive: true });
-
-    var resizeTimer = null;
-    window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 180); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) run(); });
-    resize(); run();
   })();
   </script>
 
@@ -152,8 +83,8 @@
          SCREEN 1: Welcome / Home
          ============================================================ -->
     <div id="screen-home" class="screen active">
-      <h1>🎵 Music Quiz</h1>
-      <p class="subtitle">Đoán bài hát - Thử thách âm nhạc</p>
+      <h1>🎄 Music Quiz</h1>
+      <p class="subtitle">Đoán bài hát Giáng Sinh - Happy Friday</p>
 
       <!-- Lucian UX/UI Prompt #205 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#205 -->
       <style>
@@ -1044,7 +975,7 @@
       <!-- Top Header Bar -->
       <header class="display-header">
         <div class="display-brand-group">
-          <span class="display-brand-pill">🎵 MUSIC QUIZ</span>
+          <span class="display-brand-pill">🎄 HAPPY FRIDAY • MUSIC QUIZ</span>
           <span id="display-round-indicator" class="display-round-badge">Sảnh chờ</span>
           <span class="display-mute-pill" title="Âm thanh chỉ phát trên máy Host để tránh vọng tiếng">🔇 Màn hình LED (Tắt tiếng)</span>
         </div>
@@ -1524,6 +1455,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=15"></script>
+  <script src="/js/app.js?v=16"></script>
 </body>
 </html>
