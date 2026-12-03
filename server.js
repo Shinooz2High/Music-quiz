@@ -795,6 +795,7 @@ io.on('connection', (socket) => {
       autoEndTimer: null,
       roundDuration: 30,
       winnerFound: false,
+      theme: 'christmas',
     };
 
     // Lưu phòng vào bộ nhớ
@@ -889,9 +890,26 @@ io.on('connection', (socket) => {
         success: true,
         roomCode: normalizedCode,
         roomState: room.state,
+        theme: room.theme || 'christmas',
         syncData,
       });
     }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 1c. set-theme — Chủ phòng đổi chủ đề giao diện (đồng bộ sang LED & người chơi)
+  // ---------------------------------------------------------------------------
+  const ALLOWED_THEMES = new Set(['christmas', 'cosmic', 'sunset', 'ocean']);
+  socket.on('set-theme', (data) => {
+    const { theme } = data || {};
+    if (!socket.isHost || !socket.roomCode) return;
+    if (!ALLOWED_THEMES.has(theme)) return;
+
+    const room = rooms.get(socket.roomCode);
+    if (!room) return;
+
+    room.theme = theme;
+    io.to(room.code).emit('theme-changed', { theme });
   });
 
   // ---------------------------------------------------------------------------
@@ -1009,6 +1027,7 @@ io.on('connection', (socket) => {
         roomCode: normalizedCode,
         playerName: trimmedName,
         roomState: room.state,
+        theme: room.theme || 'christmas',
         syncData,
       });
     }

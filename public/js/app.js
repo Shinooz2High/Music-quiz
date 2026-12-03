@@ -1281,6 +1281,156 @@ document.addEventListener('DOMContentLoaded', () => {
   function initApp() {
     hideLoading();
 
+    // ── Theme Manager (Christmas default + Cosmic / Sunset / Ocean + Snowfall) ──
+    const THEME_META = {
+      christmas: { icon: '🎄', label: 'Giáng Sinh' },
+      cosmic: { icon: '🌌', label: 'Vũ trụ Neon' },
+      sunset: { icon: '🌅', label: 'Hoàng hôn' },
+      ocean: { icon: '🌊', label: 'Đại dương' },
+    };
+
+    let currentTheme = 'christmas';
+    let snowRaf = 0;
+    let snowFlakes = [];
+
+    function stopSnow() {
+      if (snowRaf) {
+        cancelAnimationFrame(snowRaf);
+        snowRaf = 0;
+      }
+      const cv = document.getElementById('christmas-snow');
+      if (cv) {
+        const ctx = cv.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+      }
+    }
+
+    function startSnow() {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const cv = document.getElementById('christmas-snow');
+      if (!cv) return;
+      const ctx = cv.getContext('2d');
+      if (!ctx) return;
+
+      function sizeSnow() {
+        cv.width = window.innerWidth || 1280;
+        cv.height = window.innerHeight || 720;
+        const count = cv.width < 640 ? 36 : 70;
+        if (snowFlakes.length !== count) {
+          snowFlakes = Array.from({ length: count }, () => ({
+            x: Math.random() * cv.width,
+            y: Math.random() * cv.height,
+            r: 1.2 + Math.random() * 2.6,
+            vy: 0.45 + Math.random() * 1.15,
+            vx: (Math.random() - 0.5) * 0.5,
+            alpha: 0.35 + Math.random() * 0.55,
+            phase: Math.random() * Math.PI * 2,
+          }));
+        }
+      }
+
+      sizeSnow();
+      if (!cv._resizeBound) {
+        cv._resizeBound = true;
+        window.addEventListener('resize', () => {
+          if (currentTheme === 'christmas') sizeSnow();
+        });
+      }
+
+      if (snowRaf) cancelAnimationFrame(snowRaf);
+      function tickSnow() {
+        if (currentTheme !== 'christmas') {
+          snowRaf = 0;
+          return;
+        }
+        if (!document.hidden) {
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          for (let i = 0; i < snowFlakes.length; i++) {
+            const f = snowFlakes[i];
+            f.phase += 0.015;
+            f.y += f.vy;
+            f.x += f.vx + Math.sin(f.phase) * 0.35;
+            if (f.y > cv.height + 6) {
+              f.y = -6;
+              f.x = Math.random() * cv.width;
+            }
+            if (f.x < -6) f.x = cv.width + 6;
+            if (f.x > cv.width + 6) f.x = -6;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 250, 240, ${f.alpha.toFixed(2)})`;
+            ctx.fill();
+          }
+        }
+        snowRaf = requestAnimationFrame(tickSnow);
+      }
+      snowRaf = requestAnimationFrame(tickSnow);
+    }
+
+    function applyTheme(themeName, broadcast = false) {
+      const valid = THEME_META[themeName] ? themeName : 'christmas';
+      currentTheme = valid;
+      document.documentElement.dataset.theme = valid;
+
+      try {
+        localStorage.setItem('mq_theme', valid);
+      } catch (e) {}
+
+      const iconEl = document.getElementById('theme-toggle-icon');
+      if (iconEl) iconEl.textContent = THEME_META[valid].icon;
+
+      document.querySelectorAll('.theme-option').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.themeChoice === valid);
+      });
+
+      if (valid === 'christmas') {
+        startSnow();
+      } else {
+        stopSnow();
+      }
+
+      if (broadcast && socket && isHost && roomCode) {
+        socket.emit('set-theme', { theme: valid });
+      }
+    }
+
+    // Khởi tạo theme đã lưu (mặc định là Giáng Sinh 🎄)
+    let savedTheme = 'christmas';
+    try {
+      savedTheme = localStorage.getItem('mq_theme') || 'christmas';
+    } catch (e) {}
+    applyTheme(savedTheme, false);
+
+    // Nút mở menu chọn chủ đề
+    const btnThemeToggle = document.getElementById('btn-theme-toggle');
+    const themeMenu = document.getElementById('theme-menu');
+    if (btnThemeToggle && themeMenu) {
+      btnThemeToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        themeMenu.hidden = !themeMenu.hidden;
+      });
+      themeMenu.querySelectorAll('.theme-option').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chosen = btn.dataset.themeChoice;
+          applyTheme(chosen, true);
+          themeMenu.hidden = true;
+          showToast(`${THEME_META[chosen].icon} Đã chuyển sang chủ đề ${THEME_META[chosen].label}!`, 'info', 2200);
+        });
+      });
+      document.addEventListener('click', (e) => {
+        if (!themeMenu.hidden && !e.target.closest('#theme-switcher')) {
+          themeMenu.hidden = true;
+        }
+      });
+    }
+
+    // Đồng bộ theme giữa các tab trên cùng máy (vd: Laptop Host <-> LED Display)
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'mq_theme' && e.newValue && THEME_META[e.newValue]) {
+        applyTheme(e.newValue, false);
+      }
+    });
+
     // Connect to the Socket.IO server
     socket = io();
 
@@ -1305,6 +1455,7 @@ document.addEventListener('DOMContentLoaded', () => {
       socket.emit('join-display', { roomCode }, (response) => {
         hideLoading();
         if (response && response.success) {
+          if (response.theme) applyTheme(response.theme, false);
           if (displayQrFetchedFor !== roomCode) {
             displayQrFetchedFor = roomCode;
             fetchQRCode(roomCode);
@@ -1460,6 +1611,9 @@ document.addEventListener('DOMContentLoaded', () => {
             // Tự động nạp sẵn 15 bài hát Giáng Sinh
             songs = [];
             loadPresetSongs(true);
+
+            // Đồng bộ theme hiện tại của chủ phòng lên server
+            socket.emit('set-theme', { theme: currentTheme });
 
             // Fetch and prepare QR code
             fetchQRCode(roomCode);
@@ -1891,6 +2045,7 @@ document.addEventListener('DOMContentLoaded', () => {
       socket.emit('join-room', { roomCode: code, playerName: name }, (response) => {
         hideLoading();
         if (response && response.success) {
+          if (response.theme) applyTheme(response.theme, false);
           playerName = response.playerName;
           roomCode = response.roomCode;
           isHost = false;
@@ -2441,6 +2596,14 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast((res && res.error) || 'Không thể kick người chơi.', 'error');
           }
         });
+      }
+    });
+
+    // ── Theme Changed (Host synced theme to LED Display & Players) ──
+
+    socket.on('theme-changed', (data) => {
+      if (data && data.theme && THEME_META[data.theme]) {
+        applyTheme(data.theme, false);
       }
     });
 

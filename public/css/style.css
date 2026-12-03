@@ -2385,3 +2385,289 @@ body.display-mode #corner-join-widget {
   color: #ffffff;
   transform: scale(1.06);
 }
+
+/* =============================================================================
+   THEME SWITCHER & MULTI-THEME PALETTES (CHRISTMAS FEATURED!)
+   ============================================================================= */
+.theme-switcher {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 9500;
+}
+
+body.display-mode .theme-switcher {
+  display: none !important;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-top: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(18, 22, 38, 0.72);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  color: #ffffff;
+  font-family: var(--font-family);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.theme-toggle-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.theme-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 200px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgba(16, 18, 34, 0.92);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-top: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: fadeInGlass 0.2s ease;
+}
+
+.theme-menu-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 4px 8px 6px;
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #f8fafc;
+  font-family: var(--font-family);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.theme-option small {
+  margin-left: auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+
+.theme-option:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.theme-option.active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--primary-light);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.12);
+}
+
+/* Falling Snow Canvas (Christmas Only) */
+.christmas-snow {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 2;
+  pointer-events: none;
+  display: none;
+}
+
+:root[data-theme="christmas"] .christmas-snow {
+  display: block;
+}
+
+/* ── 🎄 CHRISTMAS THEME (GIÁNG SINH — FEATURED) ───────────────────────────── */
+:root[data-theme="christmas"] {
+  --bg-body: #071310;
+  --bg-glass-card: rgba(14, 30, 24, 0.68);
+  --bg-glass-card-hover: rgba(18, 38, 30, 0.78);
+  --primary: #e11d48;
+  --primary-light: #fda4af;
+  --gradient-primary: linear-gradient(135deg, #dc2626, #b91c1c);
+  --secondary: #f59e0b;
+  --secondary-light: #fde68a;
+  --gradient-secondary: linear-gradient(135deg, #10b981, #059669);
+  --text-secondary: #d7e8df;
+  --text-muted: #8fb3a3;
+}
+
+:root[data-theme="christmas"] body {
+  background: radial-gradient(circle at 20% 0%, #172e24 0%, #071310 55%, #16090e 100%);
+}
+
+:root[data-theme="christmas"] .glass-orb-1 {
+  background: radial-gradient(circle, #dc2626 0%, rgba(220, 38, 38, 0) 70%);
+}
+
+:root[data-theme="christmas"] .glass-orb-2 {
+  background: radial-gradient(circle, #10b981 0%, rgba(16, 185, 129, 0) 70%);
+}
+
+:root[data-theme="christmas"] .glass-orb-3 {
+  background: radial-gradient(circle, #f59e0b 0%, rgba(245, 158, 11, 0) 70%);
+}
+
+:root[data-theme="christmas"] .glass-orb-4 {
+  background: radial-gradient(circle, #b91c1c 0%, rgba(185, 28, 28, 0) 70%);
+}
+
+:root[data-theme="christmas"] h1 {
+  background: linear-gradient(135deg, #fffbeb 5%, #fde68a 42%, #fda4af 72%, #86efac 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 18px rgba(245, 158, 11, 0.35));
+}
+
+:root[data-theme="christmas"] .card {
+  border-color: rgba(253, 230, 138, 0.18);
+  border-top-color: rgba(253, 230, 138, 0.38);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(253, 230, 138, 0.2);
+}
+
+:root[data-theme="christmas"] .btn-primary {
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.92), rgba(185, 28, 28, 0.92));
+  border-color: rgba(253, 230, 138, 0.35);
+  box-shadow: 0 8px 26px rgba(225, 29, 72, 0.42), inset 0 1px 0 rgba(254, 240, 138, 0.4);
+}
+
+:root[data-theme="christmas"] .btn-primary:hover {
+  box-shadow: 0 12px 32px rgba(225, 29, 72, 0.58), 0 0 18px rgba(251, 191, 36, 0.25);
+}
+
+:root[data-theme="christmas"] .btn-secondary {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.88), rgba(5, 150, 105, 0.9));
+  border-color: rgba(253, 230, 138, 0.3);
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
+}
+
+:root[data-theme="christmas"] #room-code-display,
+:root[data-theme="christmas"] .fs-room-code {
+  color: #fef3c7;
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(220, 38, 38, 0.16);
+  text-shadow: 0 0 20px rgba(251, 191, 36, 0.65);
+}
+
+:root[data-theme="christmas"] .fs-room-code {
+  background: linear-gradient(135deg, #fef08a, #fda4af 55%, #86efac);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme="christmas"] .player-list .player-tag {
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.28), rgba(16, 185, 129, 0.24));
+  border-color: rgba(253, 230, 138, 0.28);
+}
+
+:root[data-theme="christmas"] .cjw-code-pill,
+:root[data-theme="christmas"] .display-corner-qr,
+:root[data-theme="christmas"] .corner-join-widget {
+  border-color: rgba(253, 230, 138, 0.35);
+}
+
+:root[data-theme="christmas"] .u002 {
+  --blob: linear-gradient(135deg, #dc2626, #f59e0b 55%, #10b981);
+}
+
+:root[data-theme="christmas"] .u007 {
+  --grad1: #e11d48;
+  --grad2: #f59e0b;
+}
+
+/* ── 🌅 SUNSET THEME (HOÀNG HÔN) ──────────────────────────────────────────── */
+:root[data-theme="sunset"] {
+  --bg-body: #140a12;
+  --bg-glass-card: rgba(38, 18, 32, 0.66);
+  --primary: #f97316;
+  --primary-light: #fdba74;
+  --secondary: #ec4899;
+  --secondary-light: #f9a8d4;
+  --text-secondary: #f1d3e0;
+  --text-muted: #b0889c;
+}
+
+:root[data-theme="sunset"] .glass-orb-1 {
+  background: radial-gradient(circle, #f97316 0%, rgba(249, 115, 22, 0) 70%);
+}
+:root[data-theme="sunset"] .glass-orb-2 {
+  background: radial-gradient(circle, #ec4899 0%, rgba(236, 72, 153, 0) 70%);
+}
+:root[data-theme="sunset"] .glass-orb-3 {
+  background: radial-gradient(circle, #facc15 0%, rgba(250, 204, 21, 0) 70%);
+}
+:root[data-theme="sunset"] .btn-primary {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.9), rgba(236, 72, 153, 0.88));
+}
+:root[data-theme="sunset"] .u002 {
+  --blob: linear-gradient(135deg, #f97316, #ec4899 60%, #facc15);
+}
+
+/* ── 🌊 OCEAN THEME (ĐẠI DƯƠNG) ───────────────────────────────────────────── */
+:root[data-theme="ocean"] {
+  --bg-body: #05111c;
+  --bg-glass-card: rgba(10, 28, 46, 0.68);
+  --primary: #0ea5e9;
+  --primary-light: #7dd3fc;
+  --secondary: #14b8a6;
+  --secondary-light: #5eead4;
+  --text-secondary: #cde7f5;
+  --text-muted: #7aa3bd;
+}
+
+:root[data-theme="ocean"] .glass-orb-1 {
+  background: radial-gradient(circle, #0284c7 0%, rgba(2, 132, 199, 0) 70%);
+}
+:root[data-theme="ocean"] .glass-orb-2 {
+  background: radial-gradient(circle, #14b8a6 0%, rgba(20, 184, 166, 0) 70%);
+}
+:root[data-theme="ocean"] .glass-orb-3 {
+  background: radial-gradient(circle, #38bdf8 0%, rgba(56, 189, 248, 0) 70%);
+}
+:root[data-theme="ocean"] .btn-primary {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.9), rgba(20, 184, 166, 0.88));
+}
+:root[data-theme="ocean"] .u002 {
+  --blob: linear-gradient(135deg, #0ea5e9, #14b8a6 60%, #38bdf8);
+}
+
+@media (max-width: 480px) {
+  .theme-switcher {
+    top: 10px;
+    left: 10px;
+  }
+  .theme-toggle-btn {
+    padding: 7px 12px;
+    font-size: 0.8rem;
+  }
+}
