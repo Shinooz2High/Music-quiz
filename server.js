@@ -630,8 +630,9 @@ function emitToDisplaysAndHost(room, eventName, payload) {
 /**
  * Phát cập nhật bảng xếp hạng trực tiếp và người nhanh nhất câu hiện tại cho LED Display & Host.
  */
-function emitLiveRoundUpdate(room) {
+function flushLiveRoundUpdate(room) {
   if (!room || room.currentRound < 0) return;
+  room.lastLiveUpdateAt = Date.now();
   emitToDisplaysAndHost(room, 'live-round-update', {
     round: room.currentRound + 1,
     totalRounds: room.songs.length,
@@ -642,7 +643,29 @@ function emitLiveRoundUpdate(room) {
   });
 }
 
-function clearRoomTimers(room) {
+function emitLiveRoundUpdate(room, immediate = false) {
+  if (!room || room.currentRound < 0) return;
+  const now = Date.now();
+  const elapsed = now - (room.lastLiveUpdateAt || 0);
+  const THROTTLE_MS = 120;
+
+  if (immediate || elapsed >= THROTTLE_MS) {
+    if (room.liveUpdateTimer) {
+      clearTimeout(room.liveUpdateTimer);
+      room.liveUpdateTimer = null;
+    }
+    flushLiveRoundUpdate(room);
+  } else if (!room.liveUpdateTimer) {
+    room.liveUpdateTimer = setTimeout(() => {
+      room.liveUpdateTimer = null;
+      if (room.state === 'round_active') {
+        flushLiveRoundUpdate(room);
+      }
+    }, THROTTLE_MS - elapsed);
+  }
+}
+
+function clearRoomTimers(room, includeLive = false) {
   if (!room) return;
   if (room.roundTimer) {
     clearTimeout(room.roundTimer);
@@ -651,6 +674,10 @@ function clearRoomTimers(room) {
   if (room.autoEndTimer) {
     clearTimeout(room.autoEndTimer);
     room.autoEndTimer = null;
+  }
+  if (includeLive && room.liveUpdateTimer) {
+    clearTimeout(room.liveUpdateTimer);
+    room.liveUpdateTimer = null;
   }
 }
 
@@ -1288,7 +1315,7 @@ io.on('connection', (socket) => {
     }
 
     // Cập nhật bảng xếp hạng trực tiếp + danh sách trả lời nhanh nhất lên LED Display & Host
-    emitLiveRoundUpdate(room);
+    emitLiveRoundUpdate(room, room.roundAnswers.size >= room.players.size);
 
     // Phản hồi cho người chơi
     if (typeof callback === 'function') {

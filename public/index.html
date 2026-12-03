@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=19" />
+  <link rel="stylesheet" href="/css/style.css?v=20" />
 </head>
 <body>
   <!-- Christmas Snowy Minecraft Wallpaper Background + Adjustable Blur (Default 17px) -->
@@ -1291,23 +1291,38 @@
       }
       var TOTAL = 30, pos = 0, playing = false, last = 0, loop = 0;
       function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+      var prevOn = -1, prevSec = -1, prevTotalSec = -1, lastRender = 0;
       function render() {
-        var safeTotal = TOTAL > 0 ? TOTAL : 30;
+        var safeTotal = TOTAL > 0 ? TOTAL : 20;
         var p = Math.max(0, Math.min(1, pos / safeTotal));
-        root.style.setProperty('--p', p.toFixed(4));
+        root.style.setProperty('--p', p.toFixed(3));
         var on = Math.round(p * N);
-        bars.forEach(function (b, k) { b.classList.toggle('on', k < on); });
-        if (nowEl) nowEl.textContent = fmt(pos);
-        if (totalEl) totalEl.textContent = fmt(safeTotal);
-        wave.setAttribute('aria-valuenow', String(Math.floor(pos)));
-        wave.setAttribute('aria-valuetext', Math.floor(pos / 60) + ' min ' + Math.floor(pos % 60) + ' s');
+        if (on !== prevOn) {
+          prevOn = on;
+          for (var k = 0; k < N; k++) { bars[k].classList.toggle('on', k < on); }
+        }
+        var sec = Math.floor(pos);
+        if (sec !== prevSec) {
+          prevSec = sec;
+          if (nowEl) nowEl.textContent = fmt(sec);
+          wave.setAttribute('aria-valuenow', String(sec));
+          wave.setAttribute('aria-valuetext', Math.floor(sec / 60) + ' min ' + (sec % 60) + ' s');
+        }
+        var totSec = Math.floor(safeTotal);
+        if (totSec !== prevTotalSec) {
+          prevTotalSec = totSec;
+          if (totalEl) totalEl.textContent = fmt(totSec);
+        }
       }
       function tick(now) {
         if (!root.isConnected || !playing) return;
         pos += (now - (last || now)) / 1000;
         last = now;
         if (pos >= TOTAL) { pos = 0; }
-        render();
+        if (now - lastRender >= 100) {
+          lastRender = now;
+          render();
+        }
         loop = requestAnimationFrame(tick);
       }
       function setPlay(v) {
@@ -1488,6 +1503,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=19"></script>
+  <script src="/js/app.js?v=20"></script>
 </body>
 </html>
