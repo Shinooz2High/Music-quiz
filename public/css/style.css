@@ -2491,6 +2491,35 @@ body.display-mode .theme-switcher {
   box-shadow: 0 0 14px rgba(255, 255, 255, 0.12);
 }
 
+.theme-blur-control {
+  margin-top: 6px;
+  padding: 10px 10px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.theme-blur-control label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.theme-blur-control strong {
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-blur-control input[type="range"] {
+  width: 100%;
+  accent-color: var(--secondary, #f59e0b);
+  cursor: pointer;
+}
+
 /* Falling Snow Canvas & Live Video Background (Christmas Only) */
 .christmas-snow {
   position: fixed;
@@ -2519,6 +2548,9 @@ body.display-mode .theme-switcher {
   object-fit: cover;
   object-position: center center;
   display: block;
+  filter: blur(var(--bg-video-blur, 6px));
+  transform: scale(1.06);
+  transition: filter 0.15s ease;
 }
 
 .christmas-video-scrim {

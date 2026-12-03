@@ -1290,6 +1290,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     let currentTheme = 'christmas';
+    let currentBgBlur = 6;
     let snowRaf = 0;
     let snowFlakes = [];
 
@@ -1403,12 +1404,51 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Khởi tạo theme đã lưu (mặc định là Giáng Sinh 🎄)
+    function applyBgBlur(blurVal, broadcast = false) {
+      const clamped = Math.max(0, Math.min(24, Math.round(Number(blurVal) || 0)));
+      currentBgBlur = clamped;
+      document.documentElement.style.setProperty('--bg-video-blur', `${clamped}px`);
+
+      try {
+        localStorage.setItem('mq_bg_blur', String(clamped));
+      } catch (e) {}
+
+      const blurInput = document.getElementById('input-bg-blur');
+      if (blurInput) blurInput.value = String(clamped);
+      const blurValEl = document.getElementById('bg-blur-value');
+      if (blurValEl) blurValEl.textContent = `${clamped}px`;
+
+      if (broadcast && socket && isHost && roomCode) {
+        socket.emit('set-bg-blur', { blur: clamped });
+      }
+    }
+
+    // Khởi tạo theme & độ mờ video đã lưu (mặc định là Giáng Sinh 🎄, blur 6px)
     let savedTheme = 'christmas';
+    let savedBlur = 6;
     try {
       savedTheme = localStorage.getItem('mq_theme') || 'christmas';
+      const storedBlur = localStorage.getItem('mq_bg_blur');
+      if (storedBlur !== null && storedBlur !== '') savedBlur = Number(storedBlur);
     } catch (e) {}
     applyTheme(savedTheme, false);
+    applyBgBlur(savedBlur, false);
+
+    // Thanh kéo độ mờ video nền
+    const inputBgBlur = document.getElementById('input-bg-blur');
+    if (inputBgBlur) {
+      let blurEmitTimer = null;
+      inputBgBlur.addEventListener('input', () => {
+        const val = Number(inputBgBlur.value);
+        applyBgBlur(val, false);
+        clearTimeout(blurEmitTimer);
+        blurEmitTimer = setTimeout(() => {
+          if (socket && isHost && roomCode) {
+            socket.emit('set-bg-blur', { blur: currentBgBlur });
+          }
+        }, 100);
+      });
+    }
 
     // Nút mở menu chọn chủ đề
     const btnThemeToggle = document.getElementById('btn-theme-toggle');
@@ -1433,10 +1473,12 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Đồng bộ theme giữa các tab trên cùng máy (vd: Laptop Host <-> LED Display)
+    // Đồng bộ theme & độ mờ video giữa các tab trên cùng máy (vd: Laptop Host <-> LED Display)
     window.addEventListener('storage', (e) => {
       if (e.key === 'mq_theme' && e.newValue && THEME_META[e.newValue]) {
         applyTheme(e.newValue, false);
+      } else if (e.key === 'mq_bg_blur' && e.newValue !== null) {
+        applyBgBlur(Number(e.newValue), false);
       }
     });
 
@@ -1465,6 +1507,7 @@ document.addEventListener('DOMContentLoaded', () => {
         hideLoading();
         if (response && response.success) {
           if (response.theme) applyTheme(response.theme, false);
+          if (typeof response.bgBlur === 'number') applyBgBlur(response.bgBlur, false);
           if (displayQrFetchedFor !== roomCode) {
             displayQrFetchedFor = roomCode;
             fetchQRCode(roomCode);
@@ -1621,8 +1664,9 @@ document.addEventListener('DOMContentLoaded', () => {
             songs = [];
             loadPresetSongs(true);
 
-            // Đồng bộ theme hiện tại của chủ phòng lên server
+            // Đồng bộ theme & độ mờ video hiện tại của chủ phòng lên server
             socket.emit('set-theme', { theme: currentTheme });
+            socket.emit('set-bg-blur', { blur: currentBgBlur });
 
             // Fetch and prepare QR code
             fetchQRCode(roomCode);
@@ -2055,6 +2099,7 @@ document.addEventListener('DOMContentLoaded', () => {
         hideLoading();
         if (response && response.success) {
           if (response.theme) applyTheme(response.theme, false);
+          if (typeof response.bgBlur === 'number') applyBgBlur(response.bgBlur, false);
           playerName = response.playerName;
           roomCode = response.roomCode;
           isHost = false;
@@ -2613,6 +2658,12 @@ document.addEventListener('DOMContentLoaded', () => {
     socket.on('theme-changed', (data) => {
       if (data && data.theme && THEME_META[data.theme]) {
         applyTheme(data.theme, false);
+      }
+    });
+
+    socket.on('bg-blur-changed', (data) => {
+      if (data && typeof data.blur === 'number') {
+        applyBgBlur(data.blur, false);
       }
     });
 

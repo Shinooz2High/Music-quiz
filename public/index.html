@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=15" />
+  <link rel="stylesheet" href="/css/style.css?v=16" />
 </head>
 <body>
   <!-- Theme Switcher Button (Top-Left, hidden on LED Display mode) -->
@@ -33,6 +33,13 @@
       <button type="button" class="theme-option" data-theme-choice="ocean">
         <span>🌊</span><span>Đại dương</span>
       </button>
+      <div id="theme-blur-control" class="theme-blur-control">
+        <label for="input-bg-blur">
+          <span>🌫️ Độ mờ video nền</span>
+          <strong id="bg-blur-value">6px</strong>
+        </label>
+        <input type="range" id="input-bg-blur" min="0" max="24" step="1" value="6" />
+      </div>
     </div>
   </div>
 
@@ -1676,6 +1683,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=16"></script>
+  <script src="/js/app.js?v=17"></script>
 </body>
 </html>

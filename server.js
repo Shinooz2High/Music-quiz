@@ -796,6 +796,7 @@ io.on('connection', (socket) => {
       roundDuration: 30,
       winnerFound: false,
       theme: 'christmas',
+      bgBlur: 6,
     };
 
     // Lưu phòng vào bộ nhớ
@@ -891,13 +892,14 @@ io.on('connection', (socket) => {
         roomCode: normalizedCode,
         roomState: room.state,
         theme: room.theme || 'christmas',
+        bgBlur: typeof room.bgBlur === 'number' ? room.bgBlur : 6,
         syncData,
       });
     }
   });
 
   // ---------------------------------------------------------------------------
-  // 1c. set-theme — Chủ phòng đổi chủ đề giao diện (đồng bộ sang LED & người chơi)
+  // 1c. set-theme & set-bg-blur — Chủ phòng đổi chủ đề & độ mờ video nền
   // ---------------------------------------------------------------------------
   const ALLOWED_THEMES = new Set(['christmas', 'cosmic', 'sunset', 'ocean']);
   socket.on('set-theme', (data) => {
@@ -910,6 +912,18 @@ io.on('connection', (socket) => {
 
     room.theme = theme;
     io.to(room.code).emit('theme-changed', { theme });
+  });
+
+  socket.on('set-bg-blur', (data) => {
+    const { blur } = data || {};
+    if (!socket.isHost || !socket.roomCode) return;
+    const clamped = Math.max(0, Math.min(24, Math.round(Number(blur) || 0)));
+
+    const room = rooms.get(socket.roomCode);
+    if (!room) return;
+
+    room.bgBlur = clamped;
+    io.to(room.code).emit('bg-blur-changed', { blur: clamped });
   });
 
   // ---------------------------------------------------------------------------
@@ -1028,6 +1042,7 @@ io.on('connection', (socket) => {
         playerName: trimmedName,
         roomState: room.state,
         theme: room.theme || 'christmas',
+        bgBlur: typeof room.bgBlur === 'number' ? room.bgBlur : 6,
         syncData,
       });
     }
