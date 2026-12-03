@@ -1539,7 +1539,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (notify) {
         showToast(
-          added > 0 ? `🎄 Đã nạp sẵn ${added} bài hát Giáng Sinh!` : '🎄 Đã có đủ 15 bài hát Giáng Sinh trong danh sách!',
+          added > 0 ? `🎄 Đã nạp ${added} bài hát mẫu Giáng Sinh!` : '🎄 Đã có đủ 15 bài hát mẫu Giáng Sinh trong danh sách!',
           'success'
         );
       }
@@ -1561,9 +1561,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const codeDisplay = document.getElementById('room-code-display');
             if (codeDisplay) codeDisplay.textContent = roomCode;
 
-            // Tự động nạp sẵn 15 bài hát Giáng Sinh
+            // Bắt đầu với danh sách trống (bấm "✨ Nạp bài hát mẫu" để nạp 15 bài Giáng Sinh)
             songs = [];
-            loadPresetSongs(true);
+            renderSongList();
 
             // Fetch and prepare QR code
             fetchQRCode(roomCode);
