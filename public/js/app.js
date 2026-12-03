@@ -17,11 +17,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let songs = [];           // Host's song list: [{id, title, fileName, url, originalName}]
   let currentRound = 0;
   let totalRounds = 0;
-  let currentRoundDuration = 30;
+  let currentRoundDuration = 15;
   let timerInterval = null;
   let timeRemaining = 0;
   let hasAnswered = false;
   let lastAutoDetectedTitle = '';
+  let ytUnmuteTimer = null;
+  let clipAutoStopTimer = null;
   let playerAudio = null;   // Reference to the active <audio> element
   let previewAudioEl = null; // Temporary audio for song previews
   let hostAudio = null;
@@ -134,8 +136,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // 2. Unmute và Play trực tiếp qua postMessage vào iframe phát nhạc (không đụng video nền YouTube)
-    const iframes = document.querySelectorAll('#yt-player-target iframe');
+    // 2. Unmute và Play trực tiếp qua postMessage vào iframe
+    const iframes = document.querySelectorAll('#yt-player-target iframe, iframe[src*="youtube.com"]');
     iframes.forEach(iframe => {
       if (iframe && iframe.contentWindow) {
         try {
@@ -184,28 +186,33 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
-   * Phát âm thanh YouTube ẩn bằng Iframe chuẩn kết hợp API (không hiện video trong lúc trả lời)
+   * Phát âm thanh YouTube ẩn bằng Iframe chuẩn kết hợp API (xoá video cũ hoàn toàn, chỉ phát 10-15s cho nhẹ)
    */
-  function playYouTubeById(ytId, startSec = 0) {
+  function playYouTubeById(ytId, startSec = 0, clipSeconds = 15) {
     const target = document.getElementById('yt-player-target');
     if (!target) return;
 
+    // Xoá sạch player & iframe cũ trước khi nạp bài mới để tránh tràn RAM / lag
+    stopYouTube();
+
+    const safeStart = Math.max(0, Math.floor(startSec || 0));
+    const safeClip = Math.max(10, Math.min(15, Math.floor(clipSeconds || 15)));
+    const endSec = safeStart + safeClip;
     const origin = encodeURIComponent(window.location.origin);
 
-    // Tạo iframe 2x2 ẩn để chỉ lấy âm thanh
+    // Tạo iframe 2x2 ẩn, giới hạn đúng đoạn 10-15s (&end=...) và tắt annotation/controls
     target.innerHTML = `
       <iframe
         id="yt-embed-player"
         width="2"
         height="2"
-        src="https://www.youtube.com/embed/${ytId}?autoplay=1&start=${startSec}&enablejsapi=1&origin=${origin}&playsinline=1&rel=0"
+        src="https://www.youtube.com/embed/${ytId}?autoplay=1&start=${safeStart}&end=${endSec}&enablejsapi=1&origin=${origin}&playsinline=1&rel=0&iv_load_policy=3&modestbranding=1&fs=0&disablekb=1"
         title="YouTube Music Quiz Audio"
         frameborder="0"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture">
       </iframe>
     `;
 
-    // Nếu YouTube API đã tải, bọc đối tượng YT.Player để quản lý trạng thái
     if (window.YT && window.YT.Player) {
       try {
         ytPlayer = new YT.Player('yt-embed-player', {
@@ -222,7 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
               handleYTError(e.data);
             },
             onStateChange: (e) => {
-              if (e.data === 1) { // Đang phát
+              if (e.data === 1) {
                 const btn = document.getElementById('btn-mpc-unmute');
                 if (btn) btn.classList.add('playing');
               }
@@ -235,17 +242,21 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Tự động thử kích hoạt unMute sau khi iframe load
-    setTimeout(() => {
+    ytUnmuteTimer = setTimeout(() => {
+      ytUnmuteTimer = null;
       forceUnmuteAudio();
-    }, 700);
+    }, 650);
   }
 
   /**
-   * Phát nhạc thống nhất (hỗ trợ cả YouTube và file Audio, hỗ trợ tua offset cho người vào sau)
+   * Phát nhạc thống nhất (xoá nguồn phát cũ, giới hạn 10-15s tối ưu hiệu năng)
    */
   function playTrackAudio(url, mode = 'game', offsetSeconds = 0) {
     if (isDisplay) return;
+    if (clipAutoStopTimer) {
+      clearTimeout(clipAutoStopTimer);
+      clipAutoStopTimer = null;
+    }
     currentPlayingUrl = url;
 
     const playerCard = document.getElementById('unified-music-card');
@@ -265,7 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (mode === 'preview') {
-      if (statusText) statusText.textContent = '🎧 Đang nghe thử nhạc...';
+      if (statusText) statusText.textContent = '🎧 Đang nghe thử (tối đa 15s)...';
       if (statusSub) statusSub.textContent = 'Bấm "Dừng nghe thử" hoặc bắt đầu chơi';
     } else {
       if (statusText) statusText.textContent = '🎵 Đang phát nhạc...';
@@ -276,20 +287,18 @@ document.addEventListener('DOMContentLoaded', () => {
       window.syncU007.setPlay(true);
     }
 
+    const clipSeconds = Math.max(10, Math.min(15, currentRoundDuration || 15));
     const ytId = extractYouTubeId(url);
     if (ytId) {
-      // ── Phát âm thanh YouTube (không hiện video) ──
+      // ── Phát âm thanh YouTube (xoá video cũ, giới hạn 10-15s) ──
       if (ytWrapper) ytWrapper.style.display = 'block';
-
-      // Dừng audio HTML5
       if (hostAudio) stopAudio(hostAudio);
       if (playerAudioEl) stopAudio(playerAudioEl);
 
       const startSeconds = (extractYouTubeStartTime(url) || 0) + Math.max(0, Math.floor(offsetSeconds || 0));
-      playYouTubeById(ytId, startSeconds);
-
+      playYouTubeById(ytId, startSeconds, clipSeconds);
     } else {
-      // ── Phát file Audio thông thường ──
+      // ── Phát file Audio thông thường (giới hạn 10-15s) ──
       if (ytWrapper) ytWrapper.style.display = 'none';
       stopYouTube();
 
@@ -312,11 +321,31 @@ document.addEventListener('DOMContentLoaded', () => {
         safePlay(activeAudio);
       }
     }
+
+    // Tự động dừng âm thanh sau 10-15s để giải phóng tài nguyên
+    clipAutoStopTimer = setTimeout(() => {
+      clipAutoStopTimer = null;
+      if (mode === 'preview') {
+        stopAllGameAudio();
+      } else {
+        stopYouTube();
+        if (hostAudio) stopAudio(hostAudio);
+        if (playerAudioEl) stopAudio(playerAudioEl);
+        if (window.syncU007 && typeof window.syncU007.setPlay === 'function') {
+          window.syncU007.setPlay(false);
+        }
+      }
+    }, (clipSeconds + 1) * 1000);
   }
 
   function stopYouTube() {
-    if (ytPlayer && typeof ytPlayer.stopVideo === 'function') {
-      try { ytPlayer.stopVideo(); } catch (e) {}
+    if (ytUnmuteTimer) {
+      clearTimeout(ytUnmuteTimer);
+      ytUnmuteTimer = null;
+    }
+    if (ytPlayer) {
+      try { if (typeof ytPlayer.stopVideo === 'function') ytPlayer.stopVideo(); } catch (e) {}
+      try { if (typeof ytPlayer.destroy === 'function') ytPlayer.destroy(); } catch (e) {}
     }
     const target = document.getElementById('yt-player-target');
     if (target) {
@@ -328,6 +357,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function stopAllGameAudio() {
+    if (clipAutoStopTimer) {
+      clearTimeout(clipAutoStopTimer);
+      clipAutoStopTimer = null;
+    }
     if (hostAudio) stopAudio(hostAudio);
     if (playerAudioEl) stopAudio(playerAudioEl);
     if (previewAudioEl) previewAudioEl.pause();
@@ -942,31 +975,16 @@ document.addEventListener('DOMContentLoaded', () => {
     ).join('');
   }
 
-  const leaderboardLimits = new Map();
-  const leaderboardCache = new Map();
-
-  function getLeaderboardLimit(targetEl) {
-    if (!targetEl || !targetEl.id) return 10;
-    return leaderboardLimits.get(targetEl.id) || 10;
-  }
-
   function renderDisplayLeaderboard(targetEl, leaderboard, emptyText = 'Chưa có người chơi — Quét QR ở góc để tham gia ngay (0đ)!') {
     if (!targetEl) return;
     const list = leaderboard || [];
-    if (targetEl.id) {
-      leaderboardCache.set(targetEl.id, { list, emptyText, mode: 'display' });
-    }
     if (list.length === 0) {
       targetEl.innerHTML = `<li class="display-empty-msg">${escapeHtml(emptyText)}</li>`;
       return;
     }
 
-    const limit = getLeaderboardLimit(targetEl);
-    const visible = list.slice(0, limit);
-    const remaining = list.length - visible.length;
-
     const medals = ['🥇', '🥈', '🥉'];
-    let html = visible.map((p, idx) => {
+    targetEl.innerHTML = list.map((p, idx) => {
       const rankLabel = idx < 3 ? medals[idx] : `#${idx + 1}`;
       const topClass = idx < 3 ? `top-${idx + 1}` : '';
       const fastHtml = p.fastestTime != null
@@ -985,16 +1003,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </li>
       `;
     }).join('');
-
-    if (targetEl.id && (remaining > 0 || limit > 10)) {
-      const nextStep = Math.min(10, remaining);
-      html += `<li class="lb-expand-row">
-        ${remaining > 0 ? `<button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(targetEl.id)}">▼ Xem thêm ${nextStep} người (còn ${remaining})</button>` : ''}
-        ${limit > 10 ? `<button type="button" class="btn-lb-more" data-lb-reset="${escapeHtml(targetEl.id)}">▲ Thu gọn Top 10</button>` : ''}
-      </li>`;
-    }
-
-    targetEl.innerHTML = html;
   }
 
   function renderDisplayFastestList(targetEl, fastestList, emptyText = '⏳ Đang chờ người đầu tiên đoán đúng...') {
@@ -1194,27 +1202,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }).join('');
     }
 
-    // Leaderboard sidebar (Top 10 mặc định, mở rộng +10 người mỗi lần bấm)
+    // Leaderboard sidebar
     const lbList = document.getElementById('leaderboard-list') || document.getElementById('results-leaderboard');
     if (lbList) {
-      const fullLb = data.leaderboard || [];
-      if (lbList.id) {
-        leaderboardCache.set(lbList.id, { list: fullLb, mode: 'mini' });
-      }
-      const limit = getLeaderboardLimit(lbList);
-      const visibleLb = fullLb.slice(0, limit);
-      const remaining = fullLb.length - visibleLb.length;
-      let lbHtml = visibleLb.map(p =>
+      lbList.innerHTML = data.leaderboard.map(p =>
         `<li><span class="lb-name">${escapeHtml(p.name)}</span><span class="lb-score">${p.score} điểm</span></li>`
       ).join('');
-      if (lbList.id && (remaining > 0 || limit > 10)) {
-        const nextStep = Math.min(10, remaining);
-        lbHtml += `<li class="lb-expand-row">
-          ${remaining > 0 ? `<button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(lbList.id)}">▼ Xem thêm ${nextStep} người (còn ${remaining})</button>` : ''}
-          ${limit > 10 ? `<button type="button" class="btn-lb-more" data-lb-reset="${escapeHtml(lbList.id)}">▲ Thu gọn Top 10</button>` : ''}
-        </li>`;
-      }
-      lbList.innerHTML = lbHtml;
     }
 
     // Show continue & end-game buttons only for host
@@ -1321,235 +1314,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function initApp() {
     hideLoading();
 
-    // ── Theme Manager (Christmas default + Cosmic / Sunset / Ocean + Snowfall) ──
-    const THEME_META = {
-      christmas: { icon: '🎄', label: 'Giáng Sinh' },
-      cosmic: { icon: '🌌', label: 'Vũ trụ Neon' },
-      sunset: { icon: '🌅', label: 'Hoàng hôn' },
-      ocean: { icon: '🌊', label: 'Đại dương' },
-    };
-
-    let currentTheme = 'christmas';
-    let currentBgBlur = 17;
-    let liteBgMode = false;
-    let snowRaf = 0;
-    let snowFlakes = [];
-    let snowLastFrame = 0;
-
-    function stopSnow() {
-      if (snowRaf) {
-        cancelAnimationFrame(snowRaf);
-        snowRaf = 0;
-      }
-      const cv = document.getElementById('christmas-snow');
-      if (cv) {
-        const ctx = cv.getContext('2d');
-        if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
-      }
-    }
-
-    function startSnow() {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const cv = document.getElementById('christmas-snow');
-      if (!cv) return;
-      const ctx = cv.getContext('2d');
-      if (!ctx) return;
-
-      function sizeSnow() {
-        cv.width = window.innerWidth || 1280;
-        cv.height = window.innerHeight || 720;
-        const count = cv.width < 640 ? 22 : 36;
-        if (snowFlakes.length !== count) {
-          snowFlakes = Array.from({ length: count }, () => ({
-            x: Math.random() * cv.width,
-            y: Math.random() * cv.height,
-            r: 1.2 + Math.random() * 2.4,
-            vy: 0.9 + Math.random() * 1.8,
-            vx: (Math.random() - 0.5) * 0.8,
-            alpha: 0.35 + Math.random() * 0.5,
-            phase: Math.random() * Math.PI * 2,
-          }));
-        }
-      }
-
-      sizeSnow();
-      if (!cv._resizeBound) {
-        cv._resizeBound = true;
-        window.addEventListener('resize', () => {
-          if (currentTheme === 'christmas') sizeSnow();
-        });
-      }
-
-      if (snowRaf) cancelAnimationFrame(snowRaf);
-      snowLastFrame = 0;
-      function tickSnow(now) {
-        if (currentTheme !== 'christmas') {
-          snowRaf = 0;
-          return;
-        }
-        // Throttle snowfall to ~30 FPS for crisp 60 FPS UI headroom
-        if (!document.hidden && (!snowLastFrame || now - snowLastFrame >= 33)) {
-          snowLastFrame = now;
-          ctx.clearRect(0, 0, cv.width, cv.height);
-          ctx.fillStyle = 'rgba(255, 250, 240, 0.72)';
-          ctx.beginPath();
-          for (let i = 0; i < snowFlakes.length; i++) {
-            const f = snowFlakes[i];
-            f.phase += 0.03;
-            f.y += f.vy;
-            f.x += f.vx + Math.sin(f.phase) * 0.5;
-            if (f.y > cv.height + 6) {
-              f.y = -6;
-              f.x = Math.random() * cv.width;
-            }
-            if (f.x < -6) f.x = cv.width + 6;
-            if (f.x > cv.width + 6) f.x = -6;
-            ctx.moveTo(f.x + f.r, f.y);
-            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-          }
-          ctx.fill();
-        }
-        snowRaf = requestAnimationFrame(tickSnow);
-      }
-      snowRaf = requestAnimationFrame(tickSnow);
-    }
-
-    function applyTheme(themeName, broadcast = false) {
-      const valid = THEME_META[themeName] ? themeName : 'christmas';
-      currentTheme = valid;
-      document.documentElement.dataset.theme = valid;
-
-      try {
-        localStorage.setItem('mq_theme', valid);
-      } catch (e) {}
-
-      const iconEl = document.getElementById('theme-toggle-icon');
-      if (iconEl) iconEl.textContent = THEME_META[valid].icon;
-
-      document.querySelectorAll('.theme-option').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.themeChoice === valid);
-      });
-
-      const bgYtHost = document.getElementById('christmas-bg-yt');
-      const useFullVideo = !liteBgMode && (isDisplay || isHost || window.innerWidth >= 768);
-      if (valid === 'christmas') {
-        startSnow();
-        if (bgYtHost && useFullVideo) {
-          if (!bgYtHost.querySelector('iframe')) {
-            const ytBgId = '5DKUqya8IRw';
-            // Chỉ lặp 12 giây (60s -> 72s) ở chất lượng nhẹ (360p, blur 17px nhìn vẫn mịn như 4K) để giảm tải tối đa GPU/RAM
-            bgYtHost.innerHTML = `<iframe id="christmas-bg-yt-iframe" src="https://www.youtube.com/embed/${ytBgId}?autoplay=1&mute=1&loop=1&playlist=${ytBgId}&start=60&end=72&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&vq=small" title="Christmas Background" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>`;
-          }
-        } else if (bgYtHost) {
-          bgYtHost.innerHTML = '';
-        }
-      } else {
-        stopSnow();
-        if (bgYtHost) {
-          bgYtHost.innerHTML = '';
-        }
-      }
-
-      if (typeof window.syncContourTheme === 'function') {
-        window.syncContourTheme();
-      }
-
-      if (broadcast && socket && isHost && roomCode) {
-        socket.emit('set-theme', { theme: valid });
-      }
-    }
-
-    function applyBgBlur(blurVal, broadcast = false) {
-      const clamped = Math.max(0, Math.min(24, Math.round(Number(blurVal) || 0)));
-      currentBgBlur = clamped;
-      document.documentElement.style.setProperty('--bg-video-blur', `${clamped}px`);
-
-      try {
-        localStorage.setItem('mq_bg_blur', String(clamped));
-      } catch (e) {}
-
-      const blurInput = document.getElementById('input-bg-blur');
-      if (blurInput) blurInput.value = String(clamped);
-      const blurValEl = document.getElementById('bg-blur-value');
-      if (blurValEl) blurValEl.textContent = `${clamped}px`;
-
-      if (broadcast && socket && isHost && roomCode) {
-        socket.emit('set-bg-blur', { blur: clamped });
-      }
-    }
-
-    // Khởi tạo theme, độ mờ video & chế độ siêu mượt đã lưu
-    let savedTheme = 'christmas';
-    let savedBlur = 17;
-    try {
-      savedTheme = localStorage.getItem('mq_theme') || 'christmas';
-      const storedBlur = localStorage.getItem('mq_bg_blur');
-      if (storedBlur !== null && storedBlur !== '') savedBlur = Number(storedBlur);
-      liteBgMode = localStorage.getItem('mq_lite_bg') === '1';
-    } catch (e) {}
-    const toggleLiteBg = document.getElementById('toggle-lite-bg');
-    if (toggleLiteBg) {
-      toggleLiteBg.checked = liteBgMode;
-      toggleLiteBg.addEventListener('change', () => {
-        liteBgMode = !!toggleLiteBg.checked;
-        try { localStorage.setItem('mq_lite_bg', liteBgMode ? '1' : '0'); } catch (e) {}
-        applyTheme(currentTheme, false);
-        showToast(liteBgMode ? '⚡ Đã bật chế độ siêu mượt (ảnh nền tĩnh)!' : '🎬 Đã bật lại video nền động!', 'info', 2200);
-      });
-    }
-    applyTheme(savedTheme, false);
-    applyBgBlur(savedBlur, false);
-
-    // Thanh kéo độ mờ video nền
-    const inputBgBlur = document.getElementById('input-bg-blur');
-    if (inputBgBlur) {
-      let blurEmitTimer = null;
-      inputBgBlur.addEventListener('input', () => {
-        const val = Number(inputBgBlur.value);
-        applyBgBlur(val, false);
-        clearTimeout(blurEmitTimer);
-        blurEmitTimer = setTimeout(() => {
-          if (socket && isHost && roomCode) {
-            socket.emit('set-bg-blur', { blur: currentBgBlur });
-          }
-        }, 100);
-      });
-    }
-
-    // Nút mở menu chọn chủ đề
-    const btnThemeToggle = document.getElementById('btn-theme-toggle');
-    const themeMenu = document.getElementById('theme-menu');
-    if (btnThemeToggle && themeMenu) {
-      btnThemeToggle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        themeMenu.hidden = !themeMenu.hidden;
-      });
-      themeMenu.querySelectorAll('.theme-option').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const chosen = btn.dataset.themeChoice;
-          applyTheme(chosen, true);
-          themeMenu.hidden = true;
-          showToast(`${THEME_META[chosen].icon} Đã chuyển sang chủ đề ${THEME_META[chosen].label}!`, 'info', 2200);
-        });
-      });
-      document.addEventListener('click', (e) => {
-        if (!themeMenu.hidden && !e.target.closest('#theme-switcher')) {
-          themeMenu.hidden = true;
-        }
-      });
-    }
-
-    // Đồng bộ theme & độ mờ video giữa các tab trên cùng máy (vd: Laptop Host <-> LED Display)
-    window.addEventListener('storage', (e) => {
-      if (e.key === 'mq_theme' && e.newValue && THEME_META[e.newValue]) {
-        applyTheme(e.newValue, false);
-      } else if (e.key === 'mq_bg_blur' && e.newValue !== null) {
-        applyBgBlur(Number(e.newValue), false);
-      }
-    });
-
-    // Connect to the Socket.IO server (ưu tiên WebSocket trực tiếp để tối ưu 150+ học sinh)
-    socket = io({ transports: ['websocket', 'polling'] });
+    // Connect to the Socket.IO server
+    socket = io();
 
     // Cache audio element references
     hostAudio = document.getElementById('host-audio');
@@ -1572,8 +1338,6 @@ document.addEventListener('DOMContentLoaded', () => {
       socket.emit('join-display', { roomCode }, (response) => {
         hideLoading();
         if (response && response.success) {
-          if (response.theme) applyTheme(response.theme, false);
-          if (typeof response.bgBlur === 'number') applyBgBlur(response.bgBlur, false);
           if (displayQrFetchedFor !== roomCode) {
             displayQrFetchedFor = roomCode;
             fetchQRCode(roomCode);
@@ -1729,10 +1493,6 @@ document.addEventListener('DOMContentLoaded', () => {
             // Tự động nạp sẵn 15 bài hát Giáng Sinh
             songs = [];
             loadPresetSongs(true);
-
-            // Đồng bộ theme & độ mờ video hiện tại của chủ phòng lên server
-            socket.emit('set-theme', { theme: currentTheme });
-            socket.emit('set-bg-blur', { blur: currentBgBlur });
 
             // Fetch and prepare QR code
             fetchQRCode(roomCode);
@@ -2164,8 +1924,6 @@ document.addEventListener('DOMContentLoaded', () => {
       socket.emit('join-room', { roomCode: code, playerName: name }, (response) => {
         hideLoading();
         if (response && response.success) {
-          if (response.theme) applyTheme(response.theme, false);
-          if (typeof response.bgBlur === 'number') applyBgBlur(response.bgBlur, false);
           playerName = response.playerName;
           roomCode = response.roomCode;
           isHost = false;
@@ -2286,6 +2044,14 @@ document.addEventListener('DOMContentLoaded', () => {
       btnStopPreview.addEventListener('click', () => {
         stopAllGameAudio();
         showToast('Đã dừng nghe thử', 'info');
+      });
+    }
+
+    // Nút bật tiếng YouTube cũ (hỗ trợ tương thích ngược)
+    const btnYtUnmute = document.getElementById('btn-yt-unmute');
+    if (btnYtUnmute) {
+      btnYtUnmute.addEventListener('click', () => {
+        forceUnmuteAudio();
       });
     }
 
@@ -2692,63 +2458,9 @@ document.addEventListener('DOMContentLoaded', () => {
       showScreen('screen-game-over');
     });
 
-    // ── Delegated Leaderboard Expand (+10) & Kick Player Handler ──
+    // ── Delegated Kick Player Handler (Host only) ──
 
     document.addEventListener('click', (e) => {
-      const moreBtn = e.target.closest('[data-lb-more]');
-      if (moreBtn) {
-        const id = moreBtn.getAttribute('data-lb-more');
-        const target = id ? document.getElementById(id) : null;
-        const cached = id ? leaderboardCache.get(id) : null;
-        if (target && cached) {
-          leaderboardLimits.set(id, (leaderboardLimits.get(id) || 10) + 10);
-          if (cached.mode === 'display') {
-            renderDisplayLeaderboard(target, cached.list, cached.emptyText);
-          } else {
-            const fullLb = cached.list || [];
-            const newLimit = leaderboardLimits.get(id) || 10;
-            const visibleLb = fullLb.slice(0, newLimit);
-            const remaining = fullLb.length - visibleLb.length;
-            let lbHtml = visibleLb.map(p =>
-              `<li><span class="lb-name">${escapeHtml(p.name)}</span><span class="lb-score">${p.score} điểm</span></li>`
-            ).join('');
-            if (remaining > 0 || newLimit > 10) {
-              lbHtml += `<li class="lb-expand-row">
-                ${remaining > 0 ? `<button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(id)}">▼ Xem thêm ${Math.min(10, remaining)} người (còn ${remaining})</button>` : ''}
-                ${newLimit > 10 ? `<button type="button" class="btn-lb-more" data-lb-reset="${escapeHtml(id)}">▲ Thu gọn Top 10</button>` : ''}
-              </li>`;
-            }
-            target.innerHTML = lbHtml;
-          }
-        }
-        return;
-      }
-
-      const resetBtn = e.target.closest('[data-lb-reset]');
-      if (resetBtn) {
-        const id = resetBtn.getAttribute('data-lb-reset');
-        const target = id ? document.getElementById(id) : null;
-        const cached = id ? leaderboardCache.get(id) : null;
-        if (target && cached) {
-          leaderboardLimits.set(id, 10);
-          if (cached.mode === 'display') {
-            renderDisplayLeaderboard(target, cached.list, cached.emptyText);
-          } else {
-            const fullLb = cached.list || [];
-            const visibleLb = fullLb.slice(0, 10);
-            const remaining = fullLb.length - visibleLb.length;
-            let lbHtml = visibleLb.map(p =>
-              `<li><span class="lb-name">${escapeHtml(p.name)}</span><span class="lb-score">${p.score} điểm</span></li>`
-            ).join('');
-            if (remaining > 0) {
-              lbHtml += `<li class="lb-expand-row"><button type="button" class="btn-lb-more" data-lb-more="${escapeHtml(id)}">▼ Xem thêm ${Math.min(10, remaining)} người (còn ${remaining})</button></li>`;
-            }
-            target.innerHTML = lbHtml;
-          }
-        }
-        return;
-      }
-
       const kickBtn = e.target.closest('[data-kick-id]');
       if (!kickBtn || !isHost || isDisplay) return;
       const targetId = kickBtn.getAttribute('data-kick-id');
@@ -2762,20 +2474,6 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast((res && res.error) || 'Không thể kick người chơi.', 'error');
           }
         });
-      }
-    });
-
-    // ── Theme Changed (Host synced theme to LED Display & Players) ──
-
-    socket.on('theme-changed', (data) => {
-      if (data && data.theme && THEME_META[data.theme]) {
-        applyTheme(data.theme, false);
-      }
-    });
-
-    socket.on('bg-blur-changed', (data) => {
-      if (data && typeof data.blur === 'number') {
-        applyBgBlur(data.blur, false);
       }
     });
 

@@ -105,16 +105,8 @@ const upload = multer({
 // Phục vụ file tĩnh
 // =============================================================================
 
-// Phục vụ giao diện người dùng từ thư mục public/ với Cache-Control tối ưu cho 150+ học sinh
-app.use(express.static(path.join(__dirname, 'public'), {
-  setHeaders: (res, filePath) => {
-    if (filePath.endsWith('.html')) {
-      res.setHeader('Cache-Control', 'no-cache');
-    } else if (/\.(mp4|jpg|jpeg|png|webp|css|js|mp3|wav|ogg|m4a)$/i.test(filePath)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-    }
-  },
-}));
+// Phục vụ giao diện người dùng từ thư mục public/
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Phục vụ file âm thanh đã upload
 app.use('/uploads', express.static(uploadsDir));
@@ -637,11 +629,9 @@ function emitToDisplaysAndHost(room, eventName, payload) {
 
 /**
  * Phát cập nhật bảng xếp hạng trực tiếp và người nhanh nhất câu hiện tại cho LED Display & Host.
- * Có throttle 250ms (leading + trailing) để 150+ học sinh trả lời cùng lúc vẫn mượt trên Render Free.
  */
-function emitLiveRoundUpdateNow(room) {
+function emitLiveRoundUpdate(room) {
   if (!room || room.currentRound < 0) return;
-  room.lastLiveUpdateAt = Date.now();
   emitToDisplaysAndHost(room, 'live-round-update', {
     round: room.currentRound + 1,
     totalRounds: room.songs.length,
@@ -652,70 +642,7 @@ function emitLiveRoundUpdateNow(room) {
   });
 }
 
-function emitLiveRoundUpdate(room, immediate = false) {
-  if (!room || room.currentRound < 0) return;
-  const now = Date.now();
-  const elapsed = now - (room.lastLiveUpdateAt || 0);
-  if (immediate || elapsed >= 250) {
-    if (room.liveUpdateTimer) {
-      clearTimeout(room.liveUpdateTimer);
-      room.liveUpdateTimer = null;
-    }
-    emitLiveRoundUpdateNow(room);
-    return;
-  }
-  if (!room.liveUpdateTimer) {
-    room.liveUpdateTimer = setTimeout(() => {
-      room.liveUpdateTimer = null;
-      if (room.state === 'round_active') {
-        emitLiveRoundUpdateNow(room);
-      }
-    }, Math.max(20, 250 - elapsed));
-  }
-}
-
-/**
- * Gom nhịp phát danh sách người chơi (throttle 250ms) tránh bão broadcast khi 150 học sinh quét QR cùng lúc.
- */
-function broadcastPlayerList(room, eventName, extra = {}) {
-  if (!room) return;
-  const sendNow = () => {
-    room.lastPlayerBroadcastAt = Date.now();
-    const playerList = [];
-    room.players.forEach((p) => {
-      playerList.push({ id: p.id, name: p.name, score: p.score });
-    });
-    const payload = {
-      players: playerList,
-      leaderboard: getLeaderboard(room),
-      ...(room.pendingPlayerExtra || extra),
-    };
-    room.pendingPlayerExtra = null;
-    io.to(room.code).emit(eventName, payload);
-  };
-
-  room.pendingPlayerExtra = { ...(room.pendingPlayerExtra || {}), ...extra };
-  const now = Date.now();
-  const elapsed = now - (room.lastPlayerBroadcastAt || 0);
-  if (elapsed >= 250) {
-    if (room.playerListTimer) {
-      clearTimeout(room.playerListTimer);
-      room.playerListTimer = null;
-    }
-    sendNow();
-    return;
-  }
-  if (!room.playerListTimer) {
-    room.playerListTimer = setTimeout(() => {
-      room.playerListTimer = null;
-      if (rooms.has(room.code)) {
-        sendNow();
-      }
-    }, Math.max(20, 250 - elapsed));
-  }
-}
-
-function clearRoomTimers(room, includeBroadcastTimers = false) {
+function clearRoomTimers(room) {
   if (!room) return;
   if (room.roundTimer) {
     clearTimeout(room.roundTimer);
@@ -724,16 +651,6 @@ function clearRoomTimers(room, includeBroadcastTimers = false) {
   if (room.autoEndTimer) {
     clearTimeout(room.autoEndTimer);
     room.autoEndTimer = null;
-  }
-  if (includeBroadcastTimers) {
-    if (room.liveUpdateTimer) {
-      clearTimeout(room.liveUpdateTimer);
-      room.liveUpdateTimer = null;
-    }
-    if (room.playerListTimer) {
-      clearTimeout(room.playerListTimer);
-      room.playerListTimer = null;
-    }
   }
 }
 
@@ -876,10 +793,8 @@ io.on('connection', (socket) => {
       roundAnswers: new Map(),
       roundTimer: null,
       autoEndTimer: null,
-      roundDuration: 30,
+      roundDuration: 15,
       winnerFound: false,
-      theme: 'christmas',
-      bgBlur: 17,
     };
 
     // Lưu phòng vào bộ nhớ
@@ -974,39 +889,9 @@ io.on('connection', (socket) => {
         success: true,
         roomCode: normalizedCode,
         roomState: room.state,
-        theme: room.theme || 'christmas',
-        bgBlur: typeof room.bgBlur === 'number' ? room.bgBlur : 17,
         syncData,
       });
     }
-  });
-
-  // ---------------------------------------------------------------------------
-  // 1c. set-theme & set-bg-blur — Chủ phòng đổi chủ đề & độ mờ video nền
-  // ---------------------------------------------------------------------------
-  const ALLOWED_THEMES = new Set(['christmas', 'cosmic', 'sunset', 'ocean']);
-  socket.on('set-theme', (data) => {
-    const { theme } = data || {};
-    if (!socket.isHost || !socket.roomCode) return;
-    if (!ALLOWED_THEMES.has(theme)) return;
-
-    const room = rooms.get(socket.roomCode);
-    if (!room) return;
-
-    room.theme = theme;
-    io.to(room.code).emit('theme-changed', { theme });
-  });
-
-  socket.on('set-bg-blur', (data) => {
-    const { blur } = data || {};
-    if (!socket.isHost || !socket.roomCode) return;
-    const clamped = Math.max(0, Math.min(24, Math.round(Number(blur) || 0)));
-
-    const room = rooms.get(socket.roomCode);
-    if (!room) return;
-
-    room.bgBlur = clamped;
-    io.to(room.code).emit('bg-blur-changed', { blur: clamped });
   });
 
   // ---------------------------------------------------------------------------
@@ -1075,8 +960,16 @@ io.on('connection', (socket) => {
 
     console.log(`${trimmedName} (${socket.id}) tham gia phòng ${normalizedCode} (trạng thái: ${room.state})`);
 
-    // Gửi danh sách người chơi cập nhật cho cả phòng (gom nhịp 250ms cho 150+ học sinh)
-    broadcastPlayerList(room, 'player-joined', { joinedPlayerName: trimmedName });
+    // Gửi danh sách người chơi cập nhật cho cả phòng
+    const playerList = [];
+    room.players.forEach((p) => {
+      playerList.push({ id: p.id, name: p.name, score: p.score });
+    });
+    io.to(normalizedCode).emit('player-joined', {
+      players: playerList,
+      joinedPlayerName: trimmedName,
+      leaderboard: getLeaderboard(room),
+    });
 
     if (room.state === 'round_active') {
       emitLiveRoundUpdate(room);
@@ -1116,8 +1009,6 @@ io.on('connection', (socket) => {
         roomCode: normalizedCode,
         playerName: trimmedName,
         roomState: room.state,
-        theme: room.theme || 'christmas',
-        bgBlur: typeof room.bgBlur === 'number' ? room.bgBlur : 17,
         syncData,
       });
     }
@@ -1397,8 +1288,7 @@ io.on('connection', (socket) => {
     }
 
     // Cập nhật bảng xếp hạng trực tiếp + danh sách trả lời nhanh nhất lên LED Display & Host
-    const allAnswered = room.roundAnswers.size >= room.players.size;
-    emitLiveRoundUpdate(room, allAnswered);
+    emitLiveRoundUpdate(room);
 
     // Phản hồi cho người chơi
     if (typeof callback === 'function') {
