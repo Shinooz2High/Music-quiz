@@ -1383,10 +1383,19 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.classList.toggle('active', btn.dataset.themeChoice === valid);
       });
 
+      const bgVideo = document.getElementById('christmas-bg-video');
       if (valid === 'christmas') {
         startSnow();
+        if (bgVideo) {
+          bgVideo.muted = true;
+          const vp = bgVideo.play();
+          if (vp && typeof vp.catch === 'function') vp.catch(() => {});
+        }
       } else {
         stopSnow();
+        if (bgVideo) {
+          try { bgVideo.pause(); } catch (e) {}
+        }
       }
 
       if (broadcast && socket && isHost && roomCode) {

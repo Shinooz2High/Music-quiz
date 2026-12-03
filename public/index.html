@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=14" />
+  <link rel="stylesheet" href="/css/style.css?v=15" />
 </head>
 <body>
   <!-- Theme Switcher Button (Top-Left, hidden on LED Display mode) -->
@@ -38,6 +38,14 @@
 
   <!-- Gentle Falling Snow Canvas (Active only in Christmas Theme) -->
   <canvas id="christmas-snow" class="christmas-snow" aria-hidden="true"></canvas>
+
+  <!-- Christmas Live Video Background (Minecraft Snowy Campfire) -->
+  <div id="christmas-video-bg" class="christmas-video-bg" aria-hidden="true">
+    <video id="christmas-bg-video" autoplay muted loop playsinline preload="auto" poster="/media/christmas-bg-poster.jpg">
+      <source src="/media/christmas-bg.mp4" type="video/mp4" />
+    </video>
+    <div class="christmas-video-scrim"></div>
+  </div>
   <!-- Ambient Aurora Orbs for Glassmorphism -->
   <div class="glass-orb-container" aria-hidden="true">
     <div class="glass-orb glass-orb-1"></div>
@@ -1668,6 +1676,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=15"></script>
+  <script src="/js/app.js?v=16"></script>
 </body>
 </html>

@@ -2491,7 +2491,7 @@ body.display-mode .theme-switcher {
   box-shadow: 0 0 14px rgba(255, 255, 255, 0.12);
 }
 
-/* Falling Snow Canvas (Christmas Only) */
+/* Falling Snow Canvas & Live Video Background (Christmas Only) */
 .christmas-snow {
   position: fixed;
   inset: 0;
@@ -2502,23 +2502,62 @@ body.display-mode .theme-switcher {
   display: none;
 }
 
-:root[data-theme="christmas"] .christmas-snow {
+.christmas-video-bg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+
+.christmas-video-bg video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
   display: block;
 }
 
-/* ── 🎄 CHRISTMAS THEME (GIÁNG SINH — FEATURED) ───────────────────────────── */
+.christmas-video-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 16, 30, 0.42) 0%,
+    rgba(10, 18, 32, 0.30) 50%,
+    rgba(8, 14, 26, 0.56) 100%
+  );
+}
+
+:root[data-theme="christmas"] .christmas-snow,
+:root[data-theme="christmas"] .christmas-video-bg {
+  display: block;
+}
+
+:root[data-theme="christmas"] .u371-bg {
+  display: none;
+}
+
+:root[data-theme="christmas"] .glass-orb-container {
+  opacity: 0.2;
+}
+
+/* ── 🎄 CHRISTMAS THEME (GIÁNG SINH — MINECRAFT SNOWY CAMPFIRE) ───────────── */
 :root[data-theme="christmas"] {
-  --bg-body: #071310;
-  --bg-glass-card: rgba(14, 30, 24, 0.68);
-  --bg-glass-card-hover: rgba(18, 38, 30, 0.78);
+  --bg-body: #0b1626;
+  --bg-glass-card: rgba(14, 24, 42, 0.58);
+  --bg-glass-card-hover: rgba(18, 30, 52, 0.7);
   --primary: #e11d48;
-  --primary-light: #fda4af;
-  --gradient-primary: linear-gradient(135deg, #dc2626, #b91c1c);
+  --primary-light: #fde68a;
+  --gradient-primary: linear-gradient(135deg, #e11d48, #f59e0b);
   --secondary: #f59e0b;
-  --secondary-light: #fde68a;
+  --secondary-light: #fef08a;
   --gradient-secondary: linear-gradient(135deg, #10b981, #059669);
-  --text-secondary: #d7e8df;
-  --text-muted: #8fb3a3;
+  --text-secondary: #e2edf8;
+  --text-muted: #a6bdd6;
 }
 
 :root[data-theme="christmas"] body {
