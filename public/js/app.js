@@ -1331,8 +1331,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let currentTheme = 'christmas';
     let currentBgBlur = 17;
+    let liteBgMode = false;
     let snowRaf = 0;
     let snowFlakes = [];
+    let snowLastFrame = 0;
 
     function stopSnow() {
       if (snowRaf) {
@@ -1356,15 +1358,15 @@ document.addEventListener('DOMContentLoaded', () => {
       function sizeSnow() {
         cv.width = window.innerWidth || 1280;
         cv.height = window.innerHeight || 720;
-        const count = cv.width < 640 ? 36 : 70;
+        const count = cv.width < 640 ? 22 : 36;
         if (snowFlakes.length !== count) {
           snowFlakes = Array.from({ length: count }, () => ({
             x: Math.random() * cv.width,
             y: Math.random() * cv.height,
-            r: 1.2 + Math.random() * 2.6,
-            vy: 0.45 + Math.random() * 1.15,
-            vx: (Math.random() - 0.5) * 0.5,
-            alpha: 0.35 + Math.random() * 0.55,
+            r: 1.2 + Math.random() * 2.4,
+            vy: 0.9 + Math.random() * 1.8,
+            vx: (Math.random() - 0.5) * 0.8,
+            alpha: 0.35 + Math.random() * 0.5,
             phase: Math.random() * Math.PI * 2,
           }));
         }
@@ -1379,29 +1381,33 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       if (snowRaf) cancelAnimationFrame(snowRaf);
-      function tickSnow() {
+      snowLastFrame = 0;
+      function tickSnow(now) {
         if (currentTheme !== 'christmas') {
           snowRaf = 0;
           return;
         }
-        if (!document.hidden) {
+        // Throttle snowfall to ~30 FPS for crisp 60 FPS UI headroom
+        if (!document.hidden && (!snowLastFrame || now - snowLastFrame >= 33)) {
+          snowLastFrame = now;
           ctx.clearRect(0, 0, cv.width, cv.height);
+          ctx.fillStyle = 'rgba(255, 250, 240, 0.72)';
+          ctx.beginPath();
           for (let i = 0; i < snowFlakes.length; i++) {
             const f = snowFlakes[i];
-            f.phase += 0.015;
+            f.phase += 0.03;
             f.y += f.vy;
-            f.x += f.vx + Math.sin(f.phase) * 0.35;
+            f.x += f.vx + Math.sin(f.phase) * 0.5;
             if (f.y > cv.height + 6) {
               f.y = -6;
               f.x = Math.random() * cv.width;
             }
             if (f.x < -6) f.x = cv.width + 6;
             if (f.x > cv.width + 6) f.x = -6;
-            ctx.beginPath();
+            ctx.moveTo(f.x + f.r, f.y);
             ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(255, 250, 240, ${f.alpha.toFixed(2)})`;
-            ctx.fill();
           }
+          ctx.fill();
         }
         snowRaf = requestAnimationFrame(tickSnow);
       }
@@ -1425,7 +1431,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       const bgYtHost = document.getElementById('christmas-bg-yt');
-      const useFullVideo = isDisplay || isHost || window.innerWidth >= 768;
+      const useFullVideo = !liteBgMode && (isDisplay || isHost || window.innerWidth >= 768);
       if (valid === 'christmas') {
         startSnow();
         if (bgYtHost && useFullVideo) {
@@ -1441,6 +1447,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (bgYtHost) {
           bgYtHost.innerHTML = '';
         }
+      }
+
+      if (typeof window.syncContourTheme === 'function') {
+        window.syncContourTheme();
       }
 
       if (broadcast && socket && isHost && roomCode) {
@@ -1467,14 +1477,25 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Khởi tạo theme & độ mờ video đã lưu (mặc định là Giáng Sinh 🎄, blur 17px)
+    // Khởi tạo theme, độ mờ video & chế độ siêu mượt đã lưu
     let savedTheme = 'christmas';
     let savedBlur = 17;
     try {
       savedTheme = localStorage.getItem('mq_theme') || 'christmas';
       const storedBlur = localStorage.getItem('mq_bg_blur');
       if (storedBlur !== null && storedBlur !== '') savedBlur = Number(storedBlur);
+      liteBgMode = localStorage.getItem('mq_lite_bg') === '1';
     } catch (e) {}
+    const toggleLiteBg = document.getElementById('toggle-lite-bg');
+    if (toggleLiteBg) {
+      toggleLiteBg.checked = liteBgMode;
+      toggleLiteBg.addEventListener('change', () => {
+        liteBgMode = !!toggleLiteBg.checked;
+        try { localStorage.setItem('mq_lite_bg', liteBgMode ? '1' : '0'); } catch (e) {}
+        applyTheme(currentTheme, false);
+        showToast(liteBgMode ? '⚡ Đã bật chế độ siêu mượt (ảnh nền tĩnh)!' : '🎬 Đã bật lại video nền động!', 'info', 2200);
+      });
+    }
     applyTheme(savedTheme, false);
     applyBgBlur(savedBlur, false);
 

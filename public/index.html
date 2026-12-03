@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=18" />
+  <link rel="stylesheet" href="/css/style.css?v=19" />
 </head>
 <body>
   <!-- Theme Switcher Button (Top-Left, hidden on LED Display mode) -->
@@ -39,6 +39,10 @@
           <strong id="bg-blur-value">17px</strong>
         </label>
         <input type="range" id="input-bg-blur" min="0" max="24" step="1" value="17" />
+        <label class="theme-perf-toggle" for="toggle-lite-bg">
+          <input type="checkbox" id="toggle-lite-bg" />
+          <span>⚡ Chế độ siêu mượt (ảnh tĩnh)</span>
+        </label>
       </div>
     </div>
   </div>
@@ -226,9 +230,12 @@
     }
 
     var raf = 0, last = 0, acc = 0;
+    function isContourActive() {
+      return (document.documentElement.dataset.theme || 'christmas') !== 'christmas' && !document.hidden;
+    }
     function frame(now) {
       raf = 0;
-      if (!root.isConnected || document.hidden) return;
+      if (!root.isConnected || !isContourActive()) return;
       var dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       t += dt;
@@ -237,7 +244,7 @@
       for (var pIdx = 0; pIdx < peaks.length; pIdx++) {
         peaks[pIdx].k += (1 - peaks[pIdx].k) * Math.min(1, dt * 2.5);
       }
-      if (acc > 0.04) {
+      if (acc > 0.05) {
         acc = 0;
         field();
         contours();
@@ -246,6 +253,10 @@
     }
 
     function run() {
+      if (!isContourActive()) {
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        return;
+      }
       if (rm) {
         hoverK = hover ? 1 : 0;
         peaks.forEach(function (p) { p.k = 1; });
@@ -253,23 +264,35 @@
         contours();
         return;
       }
-      if (!raf && !document.hidden) {
+      if (!raf) {
         last = performance.now();
         raf = requestAnimationFrame(frame);
       }
     }
 
+    window.syncContourTheme = function () {
+      if (isContourActive()) {
+        resize();
+        run();
+      } else if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
     window.addEventListener('pointermove', function (e) {
+      if (!isContourActive()) return;
       hover = { x: e.clientX, y: e.clientY };
       if (rm) run();
     }, { passive: true });
 
     window.addEventListener('pointerleave', function () {
       hover = null;
-      if (rm) run();
+      if (rm && isContourActive()) run();
     });
 
     window.addEventListener('pointerdown', function (e) {
+      if (!isContourActive()) return;
       if (e.target && e.target.closest && e.target.closest('button, input, select, textarea, a, .card, .modal-fullscreen-qr, .corner-join-widget, .display-corner-qr, .u205, .u002, .u001, .u007')) {
         return;
       }
@@ -298,8 +321,10 @@
       if (!document.hidden) run();
     });
 
-    resize();
-    run();
+    if (isContourActive()) {
+      resize();
+      run();
+    }
   })();
   </script>
 
@@ -1682,6 +1707,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=19"></script>
+  <script src="/js/app.js?v=20"></script>
 </body>
 </html>

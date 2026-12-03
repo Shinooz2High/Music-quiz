@@ -2520,6 +2520,23 @@ body.display-mode .theme-switcher {
   cursor: pointer;
 }
 
+.theme-perf-toggle {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 0.76rem !important;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.theme-perf-toggle input[type="checkbox"] {
+  width: auto;
+  accent-color: #10b981;
+  cursor: pointer;
+}
+
 /* Falling Snow Canvas & Live Video Background (Christmas Only) */
 .christmas-snow {
   position: fixed;
@@ -2540,6 +2557,7 @@ body.display-mode .theme-switcher {
   pointer-events: none;
   overflow: hidden;
   display: none;
+  contain: strict;
 }
 
 .christmas-video-bg .christmas-bg-poster-img {
@@ -2550,9 +2568,7 @@ body.display-mode .theme-switcher {
   object-fit: cover;
   object-position: center center;
   display: block;
-  filter: blur(var(--bg-video-blur, 17px));
-  transform: scale(1.36);
-  transition: filter 0.15s ease;
+  transform: scale(1.36) translateZ(0);
 }
 
 .christmas-bg-yt {
@@ -2562,6 +2578,7 @@ body.display-mode .theme-switcher {
   height: 100%;
   overflow: hidden;
   pointer-events: none;
+  contain: strict;
 }
 
 .christmas-bg-yt iframe {
@@ -2572,9 +2589,7 @@ body.display-mode .theme-switcher {
   height: max(100vh, 56.25vw);
   border: 0;
   pointer-events: none;
-  filter: blur(var(--bg-video-blur, 17px));
-  transform: translate(-50%, -50%) scale(1.18);
-  transition: filter 0.15s ease;
+  transform: translate(-50%, -50%) scale(1.18) translateZ(0);
 }
 
 /* Top-10 Expandable Leaderboard Controls */
@@ -2616,12 +2631,15 @@ body.display-mode .theme-switcher {
 .christmas-video-scrim {
   position: absolute;
   inset: 0;
+  backdrop-filter: blur(var(--bg-video-blur, 17px));
+  -webkit-backdrop-filter: blur(var(--bg-video-blur, 17px));
   background: linear-gradient(
     180deg,
-    rgba(8, 16, 30, 0.42) 0%,
-    rgba(10, 18, 32, 0.30) 50%,
-    rgba(8, 14, 26, 0.56) 100%
+    rgba(8, 16, 30, 0.44) 0%,
+    rgba(10, 18, 32, 0.34) 50%,
+    rgba(8, 14, 26, 0.60) 100%
   );
+  transform: translateZ(0);
 }
 
 :root[data-theme="christmas"] .christmas-snow,
@@ -2629,19 +2647,44 @@ body.display-mode .theme-switcher {
   display: block;
 }
 
-:root[data-theme="christmas"] .u371-bg {
-  display: none;
-}
-
+:root[data-theme="christmas"] .u371-bg,
 :root[data-theme="christmas"] .glass-orb-container {
-  opacity: 0.2;
+  display: none !important;
 }
 
-/* ── 🎄 CHRISTMAS THEME (GIÁNG SINH — MINECRAFT SNOWY CAMPFIRE) ───────────── */
+/* 60 FPS GPU Optimization: avoid 20+ nested backdrop-filter passes over live video */
+:root[data-theme="christmas"] .card,
+:root[data-theme="christmas"] .btn,
+:root[data-theme="christmas"] .input-large,
+:root[data-theme="christmas"] select,
+:root[data-theme="christmas"] input[type="text"],
+:root[data-theme="christmas"] .upload-area,
+:root[data-theme="christmas"] .song-item,
+:root[data-theme="christmas"] .player-tag,
+:root[data-theme="christmas"] .timer-display,
+:root[data-theme="christmas"] .answer-feedback,
+:root[data-theme="christmas"] .results-table,
+:root[data-theme="christmas"] .correct-answer-reveal,
+:root[data-theme="christmas"] .podium-player,
+:root[data-theme="christmas"] .leaderboard-mini li,
+:root[data-theme="christmas"] .music-player-card,
+:root[data-theme="christmas"] .answer-status-item,
+:root[data-theme="christmas"] .corner-join-widget,
+:root[data-theme="christmas"] .display-corner-qr,
+:root[data-theme="christmas"] .theme-toggle-btn,
+:root[data-theme="christmas"] .theme-menu,
+:root[data-theme="christmas"] .u205,
+:root[data-theme="christmas"] .u001-btn,
+:root[data-theme="christmas"] #room-code-display {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ── 🎄 CHRISTMAS THEME (GIÁNG SINH — MINECRAFT CHRISTMAS TOWN) ───────────── */
 :root[data-theme="christmas"] {
   --bg-body: #0b1626;
-  --bg-glass-card: rgba(14, 24, 42, 0.58);
-  --bg-glass-card-hover: rgba(18, 30, 52, 0.7);
+  --bg-glass-card: rgba(11, 20, 36, 0.78);
+  --bg-glass-card-hover: rgba(15, 26, 46, 0.86);
   --primary: #e11d48;
   --primary-light: #fde68a;
   --gradient-primary: linear-gradient(135deg, #e11d48, #f59e0b);
