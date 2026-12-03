@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/css/style.css?v=9" />
+  <link rel="stylesheet" href="/css/style.css?v=13" />
 </head>
 <body>
   <!-- Ambient Aurora Orbs for Glassmorphism -->
@@ -642,10 +642,14 @@
         <img id="qr-code-img" src="" alt="QR Code" />
         <p id="qr-join-url" class="text-muted" style="font-size:0.85rem;margin-top:8px;word-break:break-all;display:none"></p>
         <div class="flex-row" style="justify-content:center;margin-top:12px;gap:8px;flex-wrap:wrap">
+          <button id="btn-open-display" class="btn btn-primary btn-small">📺 Mở Màn Hình LED (Extend)</button>
           <button id="btn-copy-code" class="btn btn-small">📋 Copy mã</button>
           <button id="btn-toggle-qr" class="btn btn-small">📱 Hiện QR</button>
           <button id="btn-fullscreen-qr" class="btn btn-small btn-secondary">⛶ Toàn màn hình QR</button>
         </div>
+        <p class="text-muted" style="font-size:0.82rem;margin-top:10px">
+          💡 <strong>Chiếu HDMI Extend:</strong> Bấm <strong>Mở Màn Hình LED</strong>, kéo tab mới sang màn hình LED to rồi bật toàn màn hình. Nhạc &amp; đáp án chỉ phát trên máy Host này!
+        </p>
       </div>
 
       <!-- Song Management -->
@@ -770,9 +774,18 @@
          ============================================================ -->
     <div id="screen-game-host" class="screen">
       <!-- Top bar -->
-      <div class="flex-row w-full" style="justify-content:space-between">
-        <span id="round-indicator">Câu 1/1</span>
+      <div class="flex-row w-full" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div class="flex-row" style="gap:8px;align-items:center">
+          <span id="round-indicator">Câu 1/1</span>
+          <button type="button" id="btn-open-display-game" class="btn btn-ghost btn-tiny" title="Mở hoặc chuyển sang màn hình LED">📺 Màn hình LED</button>
+        </div>
         <span id="host-timer" class="timer-display">30</span>
+      </div>
+
+      <!-- Host-only Answer Box (always clearly visible for Host/MC during round) -->
+      <div id="host-answer-box" class="host-answer-box w-full">
+        <span class="host-answer-label">🤫 ĐÁP ÁN CÂU NÀY (CHỈ HIỆN TRÊN MÁY HOST)</span>
+        <div id="current-song-title" class="host-answer-title">---</div>
       </div>
 
       <!-- Audio player area -->
@@ -780,8 +793,6 @@
 
       <!-- Unified Audio / YouTube slot for host -->
       <div id="mount-host-player" style="width:100%"></div>
-
-      <div id="current-song-title" class="song-reveal"></div>
 
       <!-- Answer tracker -->
       <p id="answer-tracker">Đã trả lời: 0/0</p>
@@ -792,7 +803,7 @@
       <div class="flex-row w-full" style="justify-content:center;flex-wrap:wrap">
         <button id="btn-end-round" class="btn btn-warning">⏭️ Kết thúc lượt</button>
         <button id="btn-next-round" class="btn btn-primary" hidden>▶️ Câu tiếp theo</button>
-        <button id="btn-end-game" class="btn btn-danger" hidden>🏁 Kết thúc trò chơi</button>
+        <button id="btn-end-game" class="btn btn-danger">🏁 Kết thúc trò chơi</button>
       </div>
     </div>
 
@@ -857,8 +868,11 @@
         <ol id="leaderboard-list"></ol>
       </div>
 
-      <!-- Host-only continue button (toggled by JS) -->
-      <button id="btn-continue" class="btn btn-primary btn-large">▶️ Tiếp tục</button>
+      <!-- Host-only continue & end-game buttons (toggled by JS) -->
+      <div class="flex-row w-full" style="gap:10px;flex-wrap:wrap">
+        <button id="btn-continue" class="btn btn-primary btn-large" style="flex:2;min-width:200px">▶️ Tiếp tục</button>
+        <button id="btn-end-game-results" class="btn btn-danger btn-large" style="flex:1;min-width:160px">🏁 Kết thúc</button>
+      </div>
       <!-- Player waiting text (toggled by JS) -->
       <p class="text-muted waiting-text" style="display:none">Đang chờ chủ phòng...</p>
     </div>
@@ -892,6 +906,152 @@
       </div>
 
       <button id="btn-go-home" class="btn btn-primary btn-large">🏠 Về trang chủ</button>
+    </div>
+
+    <!-- ============================================================
+         SCREEN 9: Dedicated LED Big Screen Display Mode (HDMI Extend)
+         Always muted (audio plays ONLY on Host Laptop).
+         ============================================================ -->
+    <div id="screen-display" class="screen display-screen">
+      <!-- Top Header Bar -->
+      <header class="display-header">
+        <div class="display-brand-group">
+          <span class="display-brand-pill">🎵 MUSIC QUIZ</span>
+          <span id="display-round-indicator" class="display-round-badge">Sảnh chờ</span>
+          <span class="display-mute-pill" title="Âm thanh chỉ phát trên máy Host để tránh vọng tiếng">🔇 Màn hình LED (Tắt tiếng)</span>
+        </div>
+
+        <div id="display-timer-wrap" class="display-timer-wrap" style="display:none">
+          <span id="display-timer" class="timer-display display-timer-lg">30</span>
+        </div>
+
+        <div class="display-status-group">
+          <span class="display-player-pill">👥 <strong id="display-player-count">0</strong> người chơi</span>
+          <button type="button" id="btn-display-fullscreen" class="btn btn-ghost btn-small">⛶ Toàn màn hình</button>
+        </div>
+      </header>
+
+      <!-- Display View A: Lobby / Join QR -->
+      <section id="display-view-lobby" class="display-view active">
+        <div class="display-lobby-grid">
+          <div class="card display-lobby-qr-card">
+            <p class="fs-sub-title">QUÉT MÃ QR ĐỂ VÀO PHÒNG CHƠI</p>
+            <div class="fs-room-code-wrapper" style="margin:8px auto 16px">
+              <span class="fs-room-label">MÃ PHÒNG</span>
+              <span id="display-lobby-room-code" class="fs-room-code">------</span>
+            </div>
+            <div class="display-qr-frame">
+              <img id="display-lobby-qr-img" src="" alt="Mã QR phòng chơi" />
+            </div>
+            <p id="display-lobby-join-url" class="fs-join-url" style="margin:12px auto 0">Đang tạo link...</p>
+            <p class="text-muted" style="font-size:0.95rem;margin-top:8px">Vào muộn vẫn có thể quét mã QR ở góc màn hình để tham gia bất kỳ lúc nào (tính từ 0 điểm)</p>
+          </div>
+
+          <div class="card display-lobby-players-card">
+            <div class="display-panel-header">
+              <h3>👥 Danh sách học sinh đã vào phòng</h3>
+              <span class="display-count-chip"><strong id="display-lobby-player-total">0</strong> bạn</span>
+            </div>
+            <div id="display-lobby-players" class="player-list display-player-list">
+              <p class="text-muted">Đang chờ người chơi quét mã QR...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Display View B: Active Round (Live Leaderboard + Fastest + Corner QR) -->
+      <section id="display-view-active" class="display-view">
+        <div class="card display-now-playing-bar">
+          <div class="display-eq-bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="display-now-playing-text">
+            <strong>🎶 Đang phát nhạc! Hãy lắng nghe và trả lời trên điện thoại</strong>
+            <span id="display-hint" class="display-hint-text">💡 Gợi ý: -- chữ cái</span>
+          </div>
+          <span id="display-answered-counter" class="display-answered-pill">Đã trả lời: 0 / 0</span>
+        </div>
+
+        <div class="display-arena-grid">
+          <!-- Fastest in current round -->
+          <div class="card display-panel">
+            <div class="display-panel-header">
+              <h3>⚡ Ai nhanh nhất câu này</h3>
+              <span class="text-muted" style="font-size:0.85rem">Đáp án giữ bí mật tới hết lượt</span>
+            </div>
+            <div id="display-fastest-list" class="display-fastest-list">
+              <p class="display-empty-msg">⏳ Đang chờ người đầu tiên đoán đúng...</p>
+            </div>
+          </div>
+
+          <!-- Live overall leaderboard -->
+          <div class="card display-panel">
+            <div class="display-panel-header">
+              <h3>🏆 Bảng xếp hạng trực tiếp</h3>
+              <span class="text-muted" style="font-size:0.85rem">Cập nhật theo thời gian thực</span>
+            </div>
+            <ol id="display-live-leaderboard" class="display-lb-list">
+              <li class="display-empty-msg">Chưa có người chơi trong phòng.</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- Display View C: Round Results (Answer Reveal + Fastest + Leaderboard + Corner QR) -->
+      <section id="display-view-results" class="display-view">
+        <div class="display-reveal-banner">
+          <span class="display-reveal-label">🎵 ĐÁP ÁN CHÍNH XÁC</span>
+          <div id="display-results-answer" class="display-reveal-song">---</div>
+        </div>
+
+        <div class="display-arena-grid">
+          <div class="card display-panel">
+            <div class="display-panel-header">
+              <h3>⚡ Nhanh nhất câu vừa rồi</h3>
+              <span id="display-results-summary" class="display-count-chip">0 đúng</span>
+            </div>
+            <div id="display-results-fastest" class="display-fastest-list"></div>
+          </div>
+
+          <div class="card display-panel">
+            <div class="display-panel-header">
+              <h3>🏆 Bảng xếp hạng tổng</h3>
+              <span class="text-muted" style="font-size:0.85rem">Tổng điểm tích lũy</span>
+            </div>
+            <ol id="display-results-leaderboard" class="display-lb-list"></ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- Display View D: Game Over (Podium + Final Leaderboard) -->
+      <section id="display-view-gameover" class="display-view">
+        <h1 class="confetti-title" style="margin-bottom:8px">🏆 Bảng Vàng Chung Cuộc!</h1>
+        <div class="podium display-podium" id="display-gameover-podium"></div>
+        <div class="card display-panel" style="max-width:960px;margin:0 auto">
+          <div class="display-panel-header">
+            <h3>🏅 Bảng xếp hạng toàn trận</h3>
+          </div>
+          <ol id="display-gameover-leaderboard" class="display-lb-list"></ol>
+        </div>
+      </section>
+
+      <!-- Display View E: Error / Closed -->
+      <section id="display-view-error" class="display-view">
+        <div class="card text-center" style="max-width:560px;margin:40px auto;padding:40px">
+          <h2 style="margin-bottom:12px">⚠️ Mất kết nối phòng</h2>
+          <p id="display-error-message" class="text-muted">Phòng không tồn tại hoặc đã kết thúc.</p>
+        </div>
+      </section>
+
+      <!-- Persistent Corner QR on LED Display (visible during Active Round & Round Results) -->
+      <aside id="display-corner-qr" class="display-corner-qr" style="display:none" aria-label="QR tham gia cho người vào sau">
+        <div class="dcq-badge">📱 VÀO SAU? QUÉT QR</div>
+        <div class="dcq-qr-box">
+          <img id="display-corner-qr-img" src="" alt="QR tham gia phòng" />
+        </div>
+        <div class="dcq-code">MÃ: <strong id="display-corner-room-code">------</strong></div>
+        <div class="dcq-note">Vào bất kỳ lúc nào (từ 0đ)</div>
+      </aside>
     </div>
 
     <!-- ============================================================
@@ -989,15 +1149,9 @@
         </button>
       </div>
 
-      <!-- YouTube Player Container -->
-      <div id="mpc-yt-wrapper" class="mpc-yt-wrapper" style="display:none">
+      <!-- Hidden YouTube Audio-Only Mount (no video shown during quiz) -->
+      <div id="mpc-yt-wrapper" class="mpc-yt-wrapper" aria-hidden="true" style="display:none">
         <div id="yt-player-target"></div>
-        <div id="mpc-shield" class="mpc-shield">
-          <p class="shield-desc" style="margin:4px 0">Nhạc từ YouTube đang phát ngầm</p>
-          <button type="button" id="btn-toggle-yt-video" class="btn btn-tiny btn-secondary">
-            👁️ Hiện màn hình video (nếu chưa nghe tiếng)
-          </button>
-        </div>
       </div>
 
       <button type="button" id="btn-stop-preview" class="btn btn-danger btn-small" style="display:none;margin-top:10px;width:100%">
@@ -1102,8 +1256,12 @@
         var active = (hostAud && hostAud.src) ? hostAud : playAud;
         if (active && active.src) {
           try {
-            if (nextState) active.play();
-            else active.pause();
+            if (nextState) {
+              var playP = active.play();
+              if (playP && typeof playP.catch === 'function') playP.catch(function () {});
+            } else {
+              active.pause();
+            }
           } catch (e) {}
         }
         setPlay(nextState);
@@ -1163,6 +1321,24 @@
 
   </div><!-- /#app -->
 
+  <!-- Persistent Corner QR & Room Code Widget for Late Joiners -->
+  <div id="corner-join-widget" class="corner-join-widget" style="display:none">
+    <div class="cjw-header">
+      <span class="cjw-badge">📱 VÀO PHÒNG</span>
+      <button type="button" id="btn-cjw-toggle" class="cjw-toggle-btn" title="Thu gọn / Mở rộng QR" aria-label="Thu gọn hoặc mở rộng mã QR">−</button>
+    </div>
+    <div id="cjw-body" class="cjw-body">
+      <div class="cjw-qr-box" id="cjw-qr-box" title="Nhấn để phóng to mã QR">
+        <img id="cjw-qr-img" src="" alt="QR vào phòng" />
+      </div>
+      <p class="cjw-hint">Quét QR để vào chơi</p>
+    </div>
+    <button type="button" id="btn-cjw-copy" class="cjw-code-pill" title="Nhấn để copy mã phòng">
+      <span class="cjw-code-label">MÃ:</span>
+      <strong id="cjw-room-code">------</strong>
+    </button>
+  </div>
+
   <!-- Fullscreen QR & Room Code Modal -->
   <div id="modal-fullscreen-qr" class="modal-fullscreen-qr" style="display:none">
     <div class="fs-qr-card">
@@ -1220,6 +1396,6 @@
       document.write('<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"><\/script>');
     }
   </script>
-  <script src="/js/app.js?v=9"></script>
+  <script src="/js/app.js?v=14"></script>
 </body>
 </html>

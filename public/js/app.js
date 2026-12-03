@@ -11,18 +11,23 @@ document.addEventListener('DOMContentLoaded', () => {
   // ─── State ──────────────────────────────────────────────────────────────────
   let socket = null;
   let isHost = false;
+  let isDisplay = false;
   let roomCode = '';
   let playerName = '';
   let songs = [];           // Host's song list: [{id, title, fileName, url, originalName}]
   let currentRound = 0;
   let totalRounds = 0;
+  let currentRoundDuration = 30;
   let timerInterval = null;
   let timeRemaining = 0;
   let hasAnswered = false;
+  let lastAutoDetectedTitle = '';
   let playerAudio = null;   // Reference to the active <audio> element
   let previewAudioEl = null; // Temporary audio for song previews
   let hostAudio = null;
   let playerAudioEl = null;
+  let displayWindow = null;
+  let currentRoundAnswer = '';
 
   // ─── Utility Functions ──────────────────────────────────────────────────────
 
@@ -117,6 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
    * Bật tiếng và phát âm thanh tối đa (Khắc phục chính sách Autoplay của trình duyệt)
    */
   function forceUnmuteAudio() {
+    if (isDisplay) return;
     // 1. Unmute qua đối tượng YT.Player nếu có
     if (ytPlayer) {
       try {
@@ -141,8 +147,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // 3. Audio HTML5
-    if (hostAudio) { try { hostAudio.volume = 1.0; hostAudio.play(); } catch (e) {} }
-    if (playerAudioEl) { try { playerAudioEl.volume = 1.0; playerAudioEl.play(); } catch (e) {} }
+    if (hostAudio && hostAudio.src) {
+      try {
+        hostAudio.volume = 1.0;
+        const p = hostAudio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) {}
+    }
+    if (playerAudioEl && playerAudioEl.src) {
+      try {
+        playerAudioEl.volume = 1.0;
+        const p = playerAudioEl.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) {}
+    }
 
     const btn = document.getElementById('btn-mpc-unmute');
     if (btn) {
@@ -156,11 +174,9 @@ document.addEventListener('DOMContentLoaded', () => {
    * Xử lý lỗi từ YouTube API
    */
   function handleYTError(code) {
-    let msg = `Lỗi phát video YouTube (Mã lỗi ${code}).`;
+    let msg = `Lỗi phát âm thanh YouTube (Mã lỗi ${code}).`;
     if (code === 101 || code === 150) {
       msg = '⚠️ Video này bị chủ sở hữu chặn phát nhúng trên web khác (Error 150). Hãy dùng video YouTube khác hoặc nạp bài hát mẫu!';
-      const shield = document.getElementById('mpc-shield');
-      if (shield) shield.classList.add('revealed');
     } else if (code === 100 || code === 2) {
       msg = '⚠️ Không tìm thấy video YouTube hoặc link không hợp lệ!';
     }
@@ -168,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
-   * Phát video YouTube bằng Iframe chuẩn kết hợp API
+   * Phát âm thanh YouTube ẩn bằng Iframe chuẩn kết hợp API (không hiện video trong lúc trả lời)
    */
   function playYouTubeById(ytId, startSec = 0) {
     const target = document.getElementById('yt-player-target');
@@ -176,17 +192,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const origin = encodeURIComponent(window.location.origin);
 
-    // Tạo iframe sạch sẽ có tham số autoplay và enablejsapi
+    // Tạo iframe 2x2 ẩn để chỉ lấy âm thanh
     target.innerHTML = `
       <iframe
         id="yt-embed-player"
-        width="100%"
-        height="190"
+        width="2"
+        height="2"
         src="https://www.youtube.com/embed/${ytId}?autoplay=1&start=${startSec}&enablejsapi=1&origin=${origin}&playsinline=1&rel=0"
-        title="YouTube Music Quiz"
+        title="YouTube Music Quiz Audio"
         frameborder="0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowfullscreen>
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture">
       </iframe>
     `;
 
@@ -214,6 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
           }
         });
+        window.ytPlayer = ytPlayer;
       } catch (err) {
         console.warn('Lỗi bọc YT.Player:', err);
       }
@@ -226,21 +242,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
-   * Phát nhạc thống nhất (hỗ trợ cả YouTube và file Audio)
+   * Phát nhạc thống nhất (hỗ trợ cả YouTube và file Audio, hỗ trợ tua offset cho người vào sau)
    */
-  function playTrackAudio(url, mode = 'game') {
+  function playTrackAudio(url, mode = 'game', offsetSeconds = 0) {
+    if (isDisplay) return;
     currentPlayingUrl = url;
 
     const playerCard = document.getElementById('unified-music-card');
     const ytWrapper = document.getElementById('mpc-yt-wrapper');
-    const shield = document.getElementById('mpc-shield');
     const unmuteBtn = document.getElementById('btn-mpc-unmute');
     const statusText = document.getElementById('mpc-status-text');
     const statusSub = document.getElementById('mpc-status-sub');
     const stopPrevBtn = document.getElementById('btn-stop-preview');
 
     if (playerCard) playerCard.style.display = 'block';
-    if (shield) shield.classList.remove('revealed');
     if (stopPrevBtn) stopPrevBtn.style.display = (mode === 'preview') ? 'inline-flex' : 'none';
 
     if (unmuteBtn) {
@@ -263,14 +278,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const ytId = extractYouTubeId(url);
     if (ytId) {
-      // ── Phát YouTube ──
+      // ── Phát âm thanh YouTube (không hiện video) ──
       if (ytWrapper) ytWrapper.style.display = 'block';
 
       // Dừng audio HTML5
       if (hostAudio) stopAudio(hostAudio);
       if (playerAudioEl) stopAudio(playerAudioEl);
 
-      const startSeconds = extractYouTubeStartTime(url) || 0;
+      const startSeconds = (extractYouTubeStartTime(url) || 0) + Math.max(0, Math.floor(offsetSeconds || 0));
       playYouTubeById(ytId, startSeconds);
 
     } else {
@@ -282,6 +297,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (activeAudio && url) {
         activeAudio.src = url;
         activeAudio.volume = 1.0;
+        const safeOffset = Math.max(0, Math.floor(offsetSeconds || 0));
+        if (safeOffset > 0) {
+          const seekOnLoad = () => {
+            try {
+              if (!activeAudio.duration || safeOffset < activeAudio.duration) {
+                activeAudio.currentTime = safeOffset;
+              }
+            } catch (e) {}
+            activeAudio.removeEventListener('loadedmetadata', seekOnLoad);
+          };
+          activeAudio.addEventListener('loadedmetadata', seekOnLoad);
+        }
         safePlay(activeAudio);
       }
     }
@@ -296,6 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
       target.innerHTML = '';
     }
     ytPlayer = null;
+    window.ytPlayer = null;
     ytReady = false;
   }
 
@@ -402,13 +430,50 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ─── Screen Navigation ────────────────────────────────────────────────────
 
+  let cornerWidgetInitDone = false;
+
+  /**
+   * Hiển thị / ẩn widget QR & mã phòng ở góc dành cho người vào sau
+   */
+  function updateCornerJoinWidget(screenId) {
+    const widget = document.getElementById('corner-join-widget');
+    if (!widget) return;
+
+    if (isDisplay) {
+      widget.style.display = 'none';
+      return;
+    }
+
+    const visibleScreens = [
+      'screen-game-host',
+      'screen-round-results',
+      'screen-player-lobby',
+      'screen-game-player',
+    ];
+
+    if (roomCode && visibleScreens.includes(screenId)) {
+      widget.style.display = 'flex';
+      if (!cornerWidgetInitDone) {
+        cornerWidgetInitDone = true;
+        const isSmallScreen = window.innerWidth < 768;
+        widget.classList.toggle('collapsed', isSmallScreen);
+        const toggleBtn = document.getElementById('btn-cjw-toggle');
+        if (toggleBtn) toggleBtn.textContent = isSmallScreen ? '📱' : '−';
+      }
+      const codeEl = document.getElementById('cjw-room-code');
+      if (codeEl) codeEl.textContent = roomCode;
+    } else {
+      widget.style.display = 'none';
+    }
+  }
+
   /**
    * Switch the visible screen by id. Clears running timers when navigating
    * away from game screens.
    */
   function showScreen(screenId) {
     // Only clear running timer if navigating AWAY from active game screens
-    if (screenId !== 'screen-game-host' && screenId !== 'screen-game-player') {
+    if (screenId !== 'screen-game-host' && screenId !== 'screen-game-player' && screenId !== 'screen-display') {
       if (timerInterval) {
         clearInterval(timerInterval);
         timerInterval = null;
@@ -423,6 +488,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (target) {
       target.classList.add('active');
     }
+
+    updateCornerJoinWidget(screenId);
   }
 
   // ─── Timer ────────────────────────────────────────────────────────────────
@@ -453,7 +520,7 @@ document.addEventListener('DOMContentLoaded', () => {
       d.classList.toggle('danger', timeRemaining <= 5);
     });
     if (window.syncU007 && typeof window.syncU007.setTime === 'function') {
-      const dur = (typeof roundDuration !== 'undefined' && roundDuration) ? roundDuration : 30;
+      const dur = currentRoundDuration || 30;
       const elapsed = Math.max(0, dur - timeRemaining);
       window.syncU007.setTime(elapsed, dur);
     }
@@ -490,6 +557,95 @@ document.addEventListener('DOMContentLoaded', () => {
       if (fixed !== str && !fixed.includes('\uFFFD')) return fixed;
     } catch (e) {}
     return str;
+  }
+
+  /**
+   * Chuẩn hoá nhẹ phục vụ so khớp tên ca sĩ/kênh ở client
+   */
+  function normalizeCompareStr(str) {
+    return (str || '')
+      .toLowerCase()
+      .replace(/[đĐ]/g, 'd')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s]/g, '')
+      .trim()
+      .replace(/\s+/g, '');
+  }
+
+  /**
+   * Tự động nhận diện và trích xuất CHỈ TÊN BÀI HÁT từ tên file hoặc tiêu đề video
+   */
+  function extractSongTitleOnly(rawTitle, authorName = '') {
+    if (!rawTitle || typeof rawTitle !== 'string') return '';
+    let title = rawTitle.trim();
+    if (!title) return '';
+
+    title = title.replace(/\.(mp3|wav|ogg|m4a|aac|webm|flac)$/i, '').trim();
+    title = title.replace(/^(?:y2mate\.com|snapsave\.io|ssstik\.io|yt1s\.com|ytmp3[\w.]*|savefrom\.net)\s*[-_–—|:]+\s*/i, '').trim();
+    title = title.replace(/^\d{1,2}\.\s+(?=\S)/, '').trim();
+    title = title.replace(/[_\-\s]*(?:128|192|256|320)\s*kbps$/i, '').replace(/\s*\[[a-zA-Z0-9_-]{11}\]$/, '').trim();
+
+    const metaWordRe = /(?:mv|m\/?v|official|video|audio|lyric|vietsub|engsub|karaoke|ost|nhạc\s*phim|live|cover|remix|visualizer|performance|teaser|tiktok|hot\s*trend|full|hd|4k|prod|ft|feat)/i;
+    title = title.replace(/^[\(\[\{【]([^)\]}】]+)[\)\]}】]\s*/g, (m, inner) => (metaWordRe.test(inner) ? '' : m)).trim();
+
+    title = title.replace(/[\(\[\{【]\s*(?:official\b|music\s*video|m\/?v\b|audio\b|lyric|lyrics|vietsub|engsub|sub\s*viet|thuyết\s*minh|karaoke|visualizer|visual\b|live\b|performance|special\s*clip|dance\s*practice|choreography|ost\b|nhạc\s*phim|soundtrack|album\b|track\b|ep\b|single\b|prod\.?\b|produced\s*by|ft\.?\b|feat\.?\b|featuring\b|with\b|ver\.?\b|version\b|original\b|4k\b|hd\b|uhd\b|hq\b|lossless|flac|\d{3,4}p\b|19\d\d\b|20\d\d\b|full\b|uncut|extended|radio\s*edit|beat\b|instrumental)[^)\]}】]*[\)\]}】]/gi, '').trim();
+    title = title.replace(/#\S+/g, '').trim();
+
+    const trailingSepMetaRe = /\s*(?:\||\/|[-–—])\s*(?:official\s*(?:music\s*|lyric\s*)?(?:video|mv|m\/?v|audio|visualizer)?|m\/?v|music\s*video|lyric\s*video|lyrics?|audio|visualizer|vietsub(?:\s*\+\s*lyrics?)?|karaoke|ost\b.*|nhạc\s*phim.*|live\s*(?:performance|session)?|special\s*clip|dance\s*practice|prod\.?\s*(?:by\b)?.+|4k|hd)\s*$/i;
+    const trailingBareMetaRe = /\s+\b(?:official\s*(?:music\s*)?(?:video|mv|m\/?v|audio)|m\/?v|music\s*video|lyric\s*video|visualizer)\s*$/i;
+    let prev;
+    do {
+      prev = title;
+      title = title.replace(trailingSepMetaRe, '').replace(trailingBareMetaRe, '').trim();
+    } while (title !== prev);
+
+    const quotedMatch = title.match(/(?:^|[\s\-|:/])['‘“"«]([^'’”"»]{2,80})['’”"»](?=$|[\s\-|:(\[])/);
+    if (quotedMatch) {
+      const inside = quotedMatch[1].trim();
+      const outside = title.replace(quotedMatch[0], '').trim();
+      if (outside.length >= 2) {
+        title = inside;
+      }
+    }
+
+    const parts = title.split(/\s+(?:\||[-–—]|_)\s+/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const isTopic = /-\s*topic$/i.test(authorName || '');
+      const cleanAuthor = (authorName || '')
+        .replace(/\b(?:official|music|channel|vevo|entertainment|records|label|studio|media|vn|vietnam|band|tv|topic)\b/gi, '')
+        .trim();
+      const normAuthor = normalizeCompareStr(cleanAuthor);
+
+      const matchesAuthor = (seg) => {
+        if (!normAuthor || normAuthor.length < 2) return false;
+        const strippedSeg = seg.replace(/\s+\b(?:ft\.?|feat\.?|featuring|with|x|×)\b.*$/i, '').trim();
+        const normSeg = normalizeCompareStr(strippedSeg);
+        if (!normSeg || normSeg.length < 2) return false;
+        return normAuthor === normSeg || normAuthor.includes(normSeg) || normSeg.includes(normAuthor);
+      };
+
+      if (matchesAuthor(parts[0])) {
+        title = parts[1];
+      } else if (matchesAuthor(parts[parts.length - 1])) {
+        title = parts[0];
+      } else if (!isTopic) {
+        const collabRe = /\s+(?:x|×|&)\s+/i;
+        if (collabRe.test(parts[1]) && !collabRe.test(parts[0])) {
+          title = parts[0];
+        } else {
+          title = parts[1];
+        }
+      }
+    }
+
+    title = title
+      .replace(/\s+\b(?:ft\.?|feat\.?|featuring|prod\.?\s*(?:by)?)\b.*$/i, '')
+      .replace(/^['"“”‘’\s\-|:]+|['"“”‘’\s\-|:]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return title || rawTitle.trim();
   }
 
   // ─── Song List Rendering (Host) ───────────────────────────────────────────
@@ -535,12 +691,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const lobbyList = document.getElementById('lobby-player-list');
     const countEl = document.getElementById('player-count');
 
-    const html = players.map(p =>
+    const lobbyHtml = players.map(p =>
       `<span class="player-tag">${escapeHtml(p.name)}</span>`
     ).join('');
 
-    if (hostList) hostList.innerHTML = html;
-    if (lobbyList) lobbyList.innerHTML = html;
+    const hostHtml = players.length === 0
+      ? '<p class="text-muted">Đang chờ người chơi tham gia...</p>'
+      : players.map(p =>
+        `<span class="player-tag player-tag-host">
+          <span>${escapeHtml(p.name)}</span>
+          <button type="button" class="btn-kick-tag" data-kick-id="${escapeHtml(p.id)}" data-kick-name="${escapeHtml(p.name)}" title="Mời ra khỏi phòng">✕</button>
+        </span>`
+      ).join('');
+
+    if (hostList) hostList.innerHTML = hostHtml;
+    if (lobbyList) lobbyList.innerHTML = lobbyHtml;
     if (countEl) countEl.textContent = players.length;
     const fsCountEl = document.getElementById('fs-player-count');
     if (fsCountEl) fsCountEl.textContent = players.length;
@@ -549,18 +714,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
-   * Enable the start button only when there are songs AND at least one player.
+   * Enable the start button when there is at least one song (players can also join later via QR).
    */
-  function updateStartButton(players) {
+  function updateStartButton() {
     const btn = document.getElementById('btn-start-game');
     if (!btn) return;
 
-    // Grab current player count from UI if not provided
-    const playerCount = players
-      ? players.length
-      : (document.getElementById('host-player-list')?.children.length || 0);
-
-    btn.disabled = !(songs.length > 0 && playerCount > 0);
+    btn.disabled = !(songs.length > 0);
   }
 
   // ─── Safe Audio Playback ──────────────────────────────────────────────────
@@ -654,10 +814,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
           const data = await uploadFile(file);
-          // Ưu tiên tên file gốc từ trình duyệt (chuẩn UTF-8) và khắc phục lỗi mojibake
+          // Ưu tiên tên file gốc từ trình duyệt (chuẩn UTF-8), sửa mojibake và trích xuất chỉ tên bài hát
           const rawName = (file && file.name) ? file.name : (data.originalName || '');
           const cleanName = fixMojibake(rawName);
-          const title = cleanName.replace(/\.[^/.]+$/, '').trim();
+          const title = extractSongTitleOnly(cleanName);
 
           songs.push({
             id: generateId(),
@@ -715,9 +875,243 @@ document.addEventListener('DOMContentLoaded', () => {
       if (qrUrl && data.url) {
         qrUrl.textContent = `🔗 Hoặc mở: ${data.url}`;
       }
+      const cjwQrImg = document.getElementById('cjw-qr-img');
+      if (cjwQrImg && data.qrCode) {
+        cjwQrImg.src = data.qrCode;
+      }
+      const cjwCodeEl = document.getElementById('cjw-room-code');
+      if (cjwCodeEl) {
+        cjwCodeEl.textContent = code;
+      }
+
+      // Populate Display / LED screen QR targets
+      const dLobbyQr = document.getElementById('display-lobby-qr-img');
+      if (dLobbyQr && data.qrCode) dLobbyQr.src = data.qrCode;
+      const dLobbyCode = document.getElementById('display-lobby-room-code');
+      if (dLobbyCode) dLobbyCode.textContent = code;
+      const dLobbyUrl = document.getElementById('display-lobby-join-url');
+      if (dLobbyUrl && data.url) dLobbyUrl.textContent = data.url;
+
+      const dCornerQr = document.getElementById('display-corner-qr-img');
+      if (dCornerQr && data.qrCode) dCornerQr.src = data.qrCode;
+      const dCornerCode = document.getElementById('display-corner-room-code');
+      if (dCornerCode) dCornerCode.textContent = code;
     } catch (err) {
       console.error('Failed to fetch QR code:', err);
     }
+  }
+
+  // ─── LED Display Helpers ──────────────────────────────────────────────────
+
+  function setDisplayView(viewId, showCornerQr = false) {
+    document.querySelectorAll('#screen-display .display-view').forEach(v => {
+      v.classList.remove('active');
+    });
+    const activeView = document.getElementById(viewId);
+    if (activeView) activeView.classList.add('active');
+
+    const cornerQr = document.getElementById('display-corner-qr');
+    if (cornerQr) {
+      cornerQr.style.display = showCornerQr ? 'flex' : 'none';
+    }
+
+    const timerWrap = document.getElementById('display-timer-wrap');
+    if (timerWrap) {
+      timerWrap.style.display = viewId === 'display-view-active' ? 'flex' : 'none';
+    }
+  }
+
+  function renderDisplayPlayers(players) {
+    const list = players || [];
+    const headerCount = document.getElementById('display-player-count');
+    if (headerCount) headerCount.textContent = list.length;
+
+    const lobbyTotal = document.getElementById('display-lobby-player-total');
+    if (lobbyTotal) lobbyTotal.textContent = list.length;
+
+    const container = document.getElementById('display-lobby-players');
+    if (!container) return;
+
+    if (list.length === 0) {
+      container.innerHTML = '<p class="text-muted">Đang chờ học sinh quét mã QR...</p>';
+      return;
+    }
+
+    container.innerHTML = list.map(p =>
+      `<span class="player-tag">${escapeHtml(p.name)}</span>`
+    ).join('');
+  }
+
+  function renderDisplayLeaderboard(targetEl, leaderboard, emptyText = 'Chưa có người chơi — Quét QR ở góc để tham gia ngay (0đ)!') {
+    if (!targetEl) return;
+    const list = leaderboard || [];
+    if (list.length === 0) {
+      targetEl.innerHTML = `<li class="display-empty-msg">${escapeHtml(emptyText)}</li>`;
+      return;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    targetEl.innerHTML = list.map((p, idx) => {
+      const rankLabel = idx < 3 ? medals[idx] : `#${idx + 1}`;
+      const topClass = idx < 3 ? `top-${idx + 1}` : '';
+      const fastHtml = p.fastestTime != null
+        ? `<span class="dlb-fast">⚡ ${formatTime(p.fastestTime)}</span>`
+        : '';
+      return `
+        <li class="display-lb-item ${topClass}">
+          <div class="dlb-left">
+            <span class="dlb-rank">${rankLabel}</span>
+            <span class="dlb-name">${escapeHtml(p.name)}</span>
+          </div>
+          <div class="dlb-right">
+            ${fastHtml}
+            <span class="dlb-score">${p.score || 0} đ</span>
+          </div>
+        </li>
+      `;
+    }).join('');
+  }
+
+  function renderDisplayFastestList(targetEl, fastestList, emptyText = '⏳ Đang chờ người đầu tiên đoán đúng...') {
+    if (!targetEl) return;
+    const list = fastestList || [];
+    if (list.length === 0) {
+      targetEl.innerHTML = `<p class="display-empty-msg">${escapeHtml(emptyText)}</p>`;
+      return;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    targetEl.innerHTML = list.map((item, idx) => {
+      const rankLabel = idx < 3 ? medals[idx] : `#${idx + 1}`;
+      const rankClass = idx < 3 ? `rank-${idx + 1}` : '';
+      const playerNameText = item.name || item.playerName || 'Người chơi';
+      return `
+        <div class="display-fastest-item ${rankClass}">
+          <div class="df-left">
+            <span class="df-rank">${rankLabel}</span>
+            <span class="df-name">${escapeHtml(playerNameText)}</span>
+          </div>
+          <div class="df-meta">
+            <span class="df-time">${formatTime(item.time)}</span>
+            <span class="df-points">+${item.score || 0}đ</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderDisplayPodium(leaderboard) {
+    const podium = document.getElementById('display-gameover-podium');
+    if (!podium) return;
+    const list = leaderboard || [];
+    const medals = ['🥇', '🥈', '🥉'];
+    const podiumClasses = ['second', 'first', 'third'];
+    const podiumOrder = [1, 0, 2];
+
+    let html = '';
+    podiumOrder.forEach((rank, displayIndex) => {
+      if (rank < list.length) {
+        const p = list[rank];
+        const accuracy = p.totalAnswers > 0
+          ? ((p.correctAnswers / p.totalAnswers) * 100).toFixed(0)
+          : 0;
+        html += `
+          <div class="podium-player ${podiumClasses[displayIndex]}">
+            <div class="medal">${medals[rank]}</div>
+            <div class="podium-name">${escapeHtml(p.name)}</div>
+            <div class="podium-score">${p.score} điểm</div>
+            <div class="podium-accuracy" style="font-size:0.85rem;color:var(--text-secondary,#a0a0cc)">${accuracy}% đúng</div>
+          </div>
+        `;
+      }
+    });
+    podium.innerHTML = html;
+  }
+
+  function syncDisplayState(roomState, syncData) {
+    const roundBadge = document.getElementById('display-round-indicator');
+    const players = (syncData && syncData.players) || [];
+    renderDisplayPlayers(players);
+
+    if (roomState === 'lobby' || roomState === 'playing') {
+      if (roundBadge) {
+        roundBadge.textContent = roomState === 'playing' ? 'Chuẩn bị bắt đầu...' : 'Sảnh chờ';
+      }
+      if (roomState === 'playing') {
+        renderDisplayFastestList(
+          document.getElementById('display-fastest-list'),
+          [],
+          '⏳ Chuẩn bị sang câu hỏi đầu tiên...'
+        );
+        renderDisplayLeaderboard(
+          document.getElementById('display-live-leaderboard'),
+          (syncData && syncData.leaderboard) || []
+        );
+        setDisplayView('display-view-active', true);
+      } else {
+        setDisplayView('display-view-lobby', false);
+      }
+    } else if (roomState === 'round_active' && syncData) {
+      currentRound = syncData.round || 1;
+      totalRounds = syncData.totalRounds || 1;
+      currentRoundDuration = syncData.fullDuration || syncData.duration || 30;
+      if (roundBadge) roundBadge.textContent = `Câu ${currentRound} / ${totalRounds}`;
+
+      const hintEl = document.getElementById('display-hint');
+      if (hintEl && syncData.hintLength != null) {
+        const wordText = syncData.wordCount ? ` (${syncData.wordCount} từ)` : '';
+        hintEl.textContent = `💡 Gợi ý: ${syncData.hintLength} chữ cái${wordText}`;
+      }
+
+      const counterEl = document.getElementById('display-answered-counter');
+      if (counterEl) {
+        counterEl.textContent = `Đã trả lời: ${syncData.totalAnswered || 0} / ${syncData.totalPlayers || players.length}`;
+      }
+
+      renderDisplayFastestList(document.getElementById('display-fastest-list'), syncData.fastestCorrect || []);
+      renderDisplayLeaderboard(document.getElementById('display-live-leaderboard'), syncData.leaderboard || []);
+      setDisplayView('display-view-active', true);
+      startTimer(syncData.duration || 30);
+    } else if (roomState === 'round_ended' && syncData && syncData.roundEndData) {
+      renderDisplayRoundEnd(syncData.roundEndData);
+    } else if (roomState === 'game_over' && syncData && syncData.gameOverData) {
+      renderDisplayGameOver(syncData.gameOverData);
+    }
+  }
+
+  function renderDisplayRoundEnd(data) {
+    const roundBadge = document.getElementById('display-round-indicator');
+    if (roundBadge) roundBadge.textContent = `Kết quả câu ${data.round} / ${data.totalRounds}`;
+
+    const answerEl = document.getElementById('display-results-answer');
+    if (answerEl) answerEl.textContent = data.correctAnswer || '';
+
+    const results = data.results || [];
+    const fastestCorrect = results.filter(r => r.correct);
+    const summaryEl = document.getElementById('display-results-summary');
+    if (summaryEl) summaryEl.textContent = `${fastestCorrect.length}/${results.length} đúng`;
+
+    renderDisplayFastestList(
+      document.getElementById('display-results-fastest'),
+      fastestCorrect,
+      'Chưa có ai trả lời đúng câu này!'
+    );
+    renderDisplayLeaderboard(document.getElementById('display-results-leaderboard'), data.leaderboard || []);
+    setDisplayView('display-view-results', true);
+  }
+
+  function renderDisplayGameOver(data) {
+    const roundBadge = document.getElementById('display-round-indicator');
+    if (roundBadge) roundBadge.textContent = 'Chung cuộc';
+
+    const leaderboard = (data && data.leaderboard) || [];
+    renderDisplayPodium(leaderboard);
+    renderDisplayLeaderboard(
+      document.getElementById('display-gameover-leaderboard'),
+      leaderboard,
+      'Chưa có người chơi nào tham gia trận này.'
+    );
+    setDisplayView('display-view-gameover', false);
   }
 
   // ─── Round Results Rendering ──────────────────────────────────────────────
@@ -756,11 +1150,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const answerText = r.answered ? escapeHtml(r.answer) : 'Không trả lời';
         const timeText = r.answered ? formatTime(r.time) : '-';
+        const playerIdVal = r.id || r.playerId || '';
+        const playerDisplayName = r.name || r.playerName || 'Người chơi';
+        const kickBtnHtml = (isHost && playerIdVal)
+          ? ` <button type="button" class="btn-kick-inline" data-kick-id="${escapeHtml(playerIdVal)}" data-kick-name="${escapeHtml(playerDisplayName)}" title="Kick khỏi phòng">🚫</button>`
+          : '';
 
         return `
           <tr class="${rowClass}">
             <td>${i + 1}</td>
-            <td>${escapeHtml(r.name || r.playerName || 'Người chơi')}</td>
+            <td>${escapeHtml(playerDisplayName)}${kickBtnHtml}</td>
             <td>${answerText}</td>
             <td>${badgeHtml}</td>
             <td>${timeText}</td>
@@ -778,10 +1177,14 @@ document.addEventListener('DOMContentLoaded', () => {
       ).join('');
     }
 
-    // Show continue button only for host
+    // Show continue & end-game buttons only for host
     const btnContinue = document.getElementById('btn-continue');
     if (btnContinue) {
       btnContinue.style.display = isHost ? '' : 'none';
+    }
+    const btnEndGameResults = document.getElementById('btn-end-game-results');
+    if (btnEndGameResults) {
+      btnEndGameResults.style.display = isHost ? '' : 'none';
     }
     const waitingText = document.querySelector('.waiting-text');
     if (waitingText) {
@@ -864,7 +1267,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return `
         <div class="answer-status-item ${answered ? 'answered' : 'waiting'}">
           <span>${escapeHtml(p.name)}</span>
-          <span>${answered ? '✅' : '⏳'}</span>
+          <span class="answer-status-actions">
+            <span>${answered ? '✅' : '⏳'}</span>
+            <button type="button" class="btn-kick-inline" data-kick-id="${escapeHtml(p.id)}" data-kick-name="${escapeHtml(p.name)}" title="Kick khỏi phòng">🚫</button>
+          </span>
         </div>
       `;
     }).join('');
@@ -886,18 +1292,154 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentPlayers = [];
     let answeredPlayers = new Set();
 
-    // ── URL Parameter: auto-join ──
+    // ── URL Parameter: display mode or auto-join ──
     const urlParams = new URLSearchParams(window.location.search);
+    const displayCode = urlParams.get('display');
     const joinCode = urlParams.get('join') || urlParams.get('room');
-    if (joinCode) {
+
+    let displayQrFetchedFor = '';
+
+    function emitJoinDisplay() {
+      if (!isDisplay || !roomCode) return;
+      showLoading('Đang đồng bộ màn hình LED...');
+      socket.emit('join-display', { roomCode }, (response) => {
+        hideLoading();
+        if (response && response.success) {
+          if (displayQrFetchedFor !== roomCode) {
+            displayQrFetchedFor = roomCode;
+            fetchQRCode(roomCode);
+          }
+          currentPlayers = (response.syncData && response.syncData.players) || [];
+          syncDisplayState(response.roomState, response.syncData);
+        } else {
+          const errEl = document.getElementById('display-error-message');
+          if (errEl) errEl.textContent = response?.error || 'Phòng không tồn tại hoặc đã kết thúc.';
+          setDisplayView('display-view-error', false);
+        }
+      });
+    }
+
+    function connectDisplayMode(code) {
+      isDisplay = true;
+      isHost = false;
+      roomCode = (code || '').trim().toUpperCase();
+      document.body.classList.add('display-mode');
+      stopAllGameAudio();
+      showScreen('screen-display');
+
+      if (socket.connected) {
+        emitJoinDisplay();
+      } else {
+        showLoading('Đang kết nối tới server...');
+      }
+    }
+
+    if (displayCode) {
+      connectDisplayMode(displayCode);
+    } else if (joinCode) {
       const codeInput = document.getElementById('input-room-code');
       if (codeInput) codeInput.value = joinCode.toUpperCase();
       showScreen('screen-player-join');
     }
 
+    // ── Open Display / LED Screen (HDMI Extend) ──
+    function openDisplayScreen() {
+      if (!roomCode) {
+        showToast('Chưa có mã phòng để mở màn hình LED.', 'warning');
+        return;
+      }
+      if (displayWindow && !displayWindow.closed) {
+        try { displayWindow.focus(); } catch (e) {}
+        showToast('📺 Đã chuyển tiêu điểm sang tab Màn hình LED!', 'info', 2500);
+        return;
+      }
+      const displayUrl = `${window.location.origin}/?display=${encodeURIComponent(roomCode)}`;
+      displayWindow = window.open(displayUrl, `music_quiz_led_${roomCode}`);
+      if (!displayWindow) {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(displayUrl).catch(() => {});
+        }
+        showToast('Trình duyệt chặn mở tab mới! Đã copy link màn hình LED để bạn mở thủ công.', 'warning', 5000);
+      } else {
+        try { displayWindow.focus(); } catch (e) {}
+        showToast('📺 Đã mở Màn hình LED! Kéo tab mới sang màn hình LED rồi bấm Toàn màn hình.', 'success', 4500);
+      }
+    }
+
+    const btnOpenDisplay = document.getElementById('btn-open-display');
+    if (btnOpenDisplay) {
+      btnOpenDisplay.addEventListener('click', openDisplayScreen);
+    }
+
+    const btnOpenDisplayGame = document.getElementById('btn-open-display-game');
+    if (btnOpenDisplayGame) {
+      btnOpenDisplayGame.addEventListener('click', openDisplayScreen);
+    }
+
+    const btnDisplayFullscreen = document.getElementById('btn-display-fullscreen');
+    if (btnDisplayFullscreen) {
+      btnDisplayFullscreen.addEventListener('click', () => {
+        try {
+          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          } else if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+        } catch (e) {}
+      });
+      document.addEventListener('fullscreenchange', () => {
+        btnDisplayFullscreen.textContent = document.fullscreenElement ? '🗗 Thoát toàn màn hình' : '⛶ Toàn màn hình';
+      });
+    }
+
     // ════════════════════════════════════════════════════════════════════════
     //  BUTTON EVENT LISTENERS
     // ════════════════════════════════════════════════════════════════════════
+
+    // ── Preset Christmas Playlist (15 bài hát có sẵn khi tạo phòng) ──
+    const PRESET_CHRISTMAS_SONGS = [
+      { title: 'Jingle Bell rock', url: 'https://youtu.be/nIhs1T7OcZg' },
+      { title: 'Feliz Navidad', url: 'https://youtu.be/cRbLtqbPYjU' },
+      { title: 'All I want for Christmas is you', url: 'https://youtu.be/RmUWWVZw28E' },
+      { title: 'Santa tell me', url: 'https://youtu.be/_2p2pFUoS5c' },
+      { title: 'Let it snow', url: 'https://youtu.be/Km-Nlo5bgCQ' },
+      { title: "It's Beginning To Look A Lot Like Christmas", url: 'https://youtu.be/DiDlmn2tHWM' },
+      { title: 'Jingle bells', url: 'https://youtu.be/ZAsUZ7ASVrI' },
+      { title: 'We wish you a Merry Christmas', url: 'https://youtu.be/g-OF7KGyDis' },
+      { title: "It's the most wonderful time of the year", url: 'https://youtu.be/wcddNN9gwiw' },
+      { title: 'Underneath the tree', url: 'https://youtu.be/YZeyfZRDGFs' },
+      { title: 'White Christmas', url: 'https://youtu.be/l47VL-0fu5E' },
+      { title: 'Mistletoe', url: 'https://youtu.be/LUjn3RpkcKY' },
+      { title: 'Hallelujah', url: 'https://youtu.be/Gwcb70P6aMk' },
+      { title: 'Last Christmas', url: 'https://youtu.be/KhqNTjbQ71A' },
+      { title: "Rockin' around the Christmas Tree", url: 'https://youtu.be/1qYz7rfgLWE' },
+    ];
+
+    function loadPresetSongs(notify = false) {
+      let added = 0;
+      PRESET_CHRISTMAS_SONGS.forEach((item) => {
+        if (!songs.some(s => s.title.toLowerCase() === item.title.toLowerCase())) {
+          songs.push({
+            id: generateId(),
+            title: item.title,
+            fileName: '',
+            url: item.url,
+            originalName: item.title,
+          });
+          added++;
+        }
+      });
+      renderSongList();
+      if (socket && isHost) {
+        socket.emit('update-songs', { songs });
+      }
+      if (notify) {
+        showToast(
+          added > 0 ? `🎄 Đã nạp sẵn ${added} bài hát Giáng Sinh!` : '🎄 Đã có đủ 15 bài hát Giáng Sinh trong danh sách!',
+          'success'
+        );
+      }
+    }
 
     // ── Home Screen ──
 
@@ -914,6 +1456,10 @@ document.addEventListener('DOMContentLoaded', () => {
             // Display room code in the lobby
             const codeDisplay = document.getElementById('room-code-display');
             if (codeDisplay) codeDisplay.textContent = roomCode;
+
+            // Tự động nạp sẵn 15 bài hát Giáng Sinh
+            songs = [];
+            loadPresetSongs(true);
 
             // Fetch and prepare QR code
             fetchQRCode(roomCode);
@@ -967,36 +1513,71 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnCloseFsQr = document.getElementById('btn-close-fs-qr');
     const btnCopyFsCode = document.getElementById('btn-copy-fs-code');
 
-    function openFullscreenQr() {
+    function openFullscreenQr(useBrowserFullscreen = true) {
       if (!modalFsQr) return;
       const fsRoomCode = document.getElementById('fs-room-code');
       const fsQrImg = document.getElementById('fs-qr-img');
       const fsJoinUrl = document.getElementById('fs-join-url');
       const fsPlayerCount = document.getElementById('fs-player-count');
       const mainQrImg = document.getElementById('qr-code-img');
+      const cjwQrImg = document.getElementById('cjw-qr-img');
       const mainJoinUrl = document.getElementById('qr-join-url');
       const hostList = document.getElementById('host-player-list');
 
       if (fsRoomCode) fsRoomCode.textContent = roomCode || '------';
-      if (fsQrImg && mainQrImg && mainQrImg.src) fsQrImg.src = mainQrImg.src;
+      const qrSrc = (mainQrImg && mainQrImg.src) ? mainQrImg.src : (cjwQrImg && cjwQrImg.src ? cjwQrImg.src : '');
+      if (fsQrImg && qrSrc) fsQrImg.src = qrSrc;
       if (fsJoinUrl) {
-        fsJoinUrl.textContent = (mainJoinUrl && mainJoinUrl.textContent) 
-          ? mainJoinUrl.textContent 
+        fsJoinUrl.textContent = (mainJoinUrl && mainJoinUrl.textContent)
+          ? mainJoinUrl.textContent
           : (window.location.origin + '/?room=' + roomCode);
       }
       if (fsPlayerCount) {
-        const pCount = hostList ? hostList.children.length : 0;
+        const pCount = currentPlayers.length || (hostList ? hostList.children.length : 0);
         fsPlayerCount.textContent = pCount;
       }
 
       modalFsQr.style.display = 'flex';
 
-      // Trải nghiệm toàn màn hình mượt mà nếu trình duyệt cho phép
-      try {
-        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-          document.documentElement.requestFullscreen().catch(() => {});
+      // Trải nghiệm toàn màn hình mượt mà nếu trình duyệt cho phép (chỉ khi mở từ lobby)
+      if (useBrowserFullscreen) {
+        try {
+          if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        } catch (e) {}
+      }
+    }
+
+    // ── Corner Join Widget Controls ──
+    const btnCjwToggle = document.getElementById('btn-cjw-toggle');
+    if (btnCjwToggle) {
+      btnCjwToggle.addEventListener('click', () => {
+        const widget = document.getElementById('corner-join-widget');
+        if (!widget) return;
+        const isCollapsed = widget.classList.toggle('collapsed');
+        btnCjwToggle.textContent = isCollapsed ? '📱' : '−';
+      });
+    }
+
+    const btnCjwCopy = document.getElementById('btn-cjw-copy');
+    if (btnCjwCopy) {
+      btnCjwCopy.addEventListener('click', () => {
+        if (navigator.clipboard && roomCode) {
+          navigator.clipboard.writeText(roomCode).then(() => {
+            showToast('Đã copy mã phòng!', 'success');
+          }).catch(() => {
+            showToast('Không thể copy. Hãy copy thủ công.', 'error');
+          });
         }
-      } catch (e) {}
+      });
+    }
+
+    const cjwQrBox = document.getElementById('cjw-qr-box');
+    if (cjwQrBox) {
+      cjwQrBox.addEventListener('click', () => {
+        openFullscreenQr(false);
+      });
     }
 
     function closeFullscreenQr() {
@@ -1153,75 +1734,76 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (titleInput) titleInput.value = '';
         if (urlInput) urlInput.value = '';
+        lastAutoDetectedTitle = '';
 
         renderSongList();
         socket.emit('update-songs', { songs });
         showToast(`Đã thêm bài hát: "${title}"`, 'success');
       });
 
-      // Tự động nhận diện khi người dùng dán link YouTube vào ô URL
+      // Tự động nhận diện CHỈ TÊN BÀI HÁT khi dán link YouTube vào ô URL hoặc ô Tên bài
       const urlInputEl = document.getElementById('manual-song-url') || document.getElementById('input-song-url');
-      if (urlInputEl) {
-        urlInputEl.addEventListener('change', async () => {
-          const uVal = urlInputEl.value.trim();
-          const titleInput = document.getElementById('manual-song-title') || document.getElementById('input-song-title');
-          if (uVal && extractYouTubeId(uVal) && (!titleInput || !titleInput.value.trim())) {
-            showLoading('Đang nhận diện bài hát từ YouTube...');
-            try {
-              const res = await fetch(`/api/youtube-info?url=${encodeURIComponent(uVal)}`);
-              const ytData = await res.json();
-              if (ytData.success && ytData.title && titleInput) {
-                titleInput.value = ytData.title;
-                showToast(`Đã tự điền tên bài: ${ytData.title}`, 'success');
-              }
-            } catch (e) {
-            } finally {
-              hideLoading();
+      const titleInputEl = document.getElementById('manual-song-title') || document.getElementById('input-song-title');
+      let ytDetectTimer = null;
+      let ytDetectSeq = 0;
+
+      async function autoDetectYouTubeTitle(rawUrl) {
+        const uVal = (rawUrl || '').trim();
+        if (!uVal || !extractYouTubeId(uVal)) return;
+        const currentTitle = titleInputEl ? titleInputEl.value.trim() : '';
+        if (currentTitle && currentTitle !== lastAutoDetectedTitle) return;
+
+        const seq = ++ytDetectSeq;
+        const origPlaceholder = titleInputEl ? titleInputEl.placeholder : '';
+        if (titleInputEl) titleInputEl.placeholder = '⏳ Đang nhận diện tên bài hát...';
+        try {
+          const res = await fetch(`/api/youtube-info?url=${encodeURIComponent(uVal)}`);
+          const ytData = await res.json();
+          if (seq !== ytDetectSeq) return;
+          if (ytData.success && ytData.title && titleInputEl) {
+            const latestTitle = titleInputEl.value.trim();
+            if (!latestTitle || latestTitle === lastAutoDetectedTitle) {
+              titleInputEl.value = ytData.title;
+              lastAutoDetectedTitle = ytData.title;
+              showToast(`🎵 Đã nhận diện tên bài: ${ytData.title}`, 'success', 2500);
             }
+          }
+        } catch (e) {
+        } finally {
+          if (titleInputEl) titleInputEl.placeholder = origPlaceholder || 'Tên bài hát (để trống sẽ tự lấy từ YouTube)';
+        }
+      }
+
+      if (urlInputEl) {
+        urlInputEl.addEventListener('input', () => {
+          clearTimeout(ytDetectTimer);
+          ytDetectTimer = setTimeout(() => autoDetectYouTubeTitle(urlInputEl.value), 350);
+        });
+        urlInputEl.addEventListener('change', () => {
+          clearTimeout(ytDetectTimer);
+          autoDetectYouTubeTitle(urlInputEl.value);
+        });
+      }
+
+      if (titleInputEl && urlInputEl) {
+        titleInputEl.addEventListener('input', () => {
+          const tVal = titleInputEl.value.trim();
+          if (!urlInputEl.value.trim() && extractYouTubeId(tVal)) {
+            urlInputEl.value = tVal;
+            titleInputEl.value = '';
+            lastAutoDetectedTitle = '';
+            autoDetectYouTubeTitle(tVal);
           }
         });
       }
     }
 
-    // ── Add Demo Songs ──
+    // ── Add Demo / Preset Songs ──
 
     const btnAddDemo = document.getElementById('btn-add-demo-songs');
     if (btnAddDemo) {
       btnAddDemo.addEventListener('click', () => {
-        const demoSongs = [
-          {
-            id: generateId(),
-            title: 'Golden Hour',
-            fileName: 'Golden Hour.mp3',
-            url: encodeURI('/samples/Golden Hour.mp3'),
-            originalName: 'Golden Hour.mp3',
-          },
-          {
-            id: generateId(),
-            title: 'Nhẹ Buông',
-            fileName: 'Nhẹ Buông.mp3',
-            url: encodeURI('/samples/Nhẹ Buông.mp3'),
-            originalName: 'Nhẹ Buông.mp3',
-          },
-          {
-            id: generateId(),
-            title: 'Chờ Chút',
-            fileName: 'chờ chút.mp3',
-            url: encodeURI('/samples/chờ chút.mp3'),
-            originalName: 'chờ chút.mp3',
-          },
-        ];
-
-        // Append demo songs avoiding duplicates by title
-        demoSongs.forEach(demo => {
-          if (!songs.some(s => s.title.toLowerCase() === demo.title.toLowerCase())) {
-            songs.push(demo);
-          }
-        });
-
-        renderSongList();
-        socket.emit('update-songs', { songs });
-        showToast('Đã thêm 3 bài hát mẫu!', 'success');
+        loadPresetSongs(true);
       });
     }
 
@@ -1302,6 +1884,9 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      // Kích hoạt quyền phát âm thanh ngay trong click handler cho người vào sau
+      forceUnmuteAudio();
+
       showLoading();
       socket.emit('join-room', { roomCode: code, playerName: name }, (response) => {
         hideLoading();
@@ -1310,13 +1895,69 @@ document.addEventListener('DOMContentLoaded', () => {
           roomCode = response.roomCode;
           isHost = false;
 
-          // Show room code and name in player lobby
+          // Tải mã QR để hiển thị ở widget góc cho người khác vào sau
+          fetchQRCode(roomCode);
+
           const lobbyCodeEl = document.getElementById('player-room-code') || document.getElementById('lobby-room-code');
           if (lobbyCodeEl) lobbyCodeEl.textContent = roomCode;
           const playerNameEl = document.getElementById('player-name-display');
           if (playerNameEl) playerNameEl.textContent = playerName;
 
-          showScreen('screen-player-lobby');
+          const state = response.roomState;
+          const sync = response.syncData;
+
+          if (state === 'round_active' && sync) {
+            currentRound = sync.round;
+            totalRounds = sync.totalRounds;
+            currentRoundDuration = sync.fullDuration || sync.duration || 30;
+            hasAnswered = false;
+
+            const roundEls = [
+              document.getElementById('round-indicator'),
+              document.getElementById('player-round-indicator'),
+              ...document.querySelectorAll('.round-indicator')
+            ].filter(Boolean);
+            roundEls.forEach(el => {
+              el.textContent = `Câu ${currentRound} / ${totalRounds}`;
+            });
+
+            showScreen('screen-game-player');
+            mountUnifiedPlayer('mount-player-player');
+
+            const inp = document.getElementById('input-answer');
+            const btn = document.getElementById('btn-submit-answer');
+            if (inp) { inp.value = ''; inp.disabled = false; }
+            if (btn) btn.disabled = false;
+
+            const feedbackEl = document.getElementById('answer-feedback');
+            if (feedbackEl) feedbackEl.hidden = true;
+
+            const hintEl = document.getElementById('hint-display') || document.getElementById('answer-hint');
+            if (hintEl && sync.hintLength != null) {
+              const wordText = sync.wordCount ? ` (${sync.wordCount} từ)` : '';
+              hintEl.textContent = `💡 Gợi ý: ${sync.hintLength} chữ cái${wordText} (không tính dấu cách)`;
+            }
+
+            startTimer(sync.duration);
+            try {
+              playTrackAudio(sync.audioUrl, 'game', sync.elapsedSeconds || 0);
+            } catch (audioErr) {
+              console.warn('Lỗi phát âm thanh:', audioErr);
+            }
+            showToast('🎵 Vào giữa trận! Đoán ngay bài đang phát nhé!', 'success');
+          } else if (state === 'round_ended' && sync && sync.roundEndData) {
+            currentRound = sync.roundEndData.round || 0;
+            totalRounds = sync.roundEndData.totalRounds || 0;
+            renderRoundResults(sync.roundEndData);
+            showScreen('screen-round-results');
+            showToast('👋 Đã vào phòng! Chờ chủ phòng sang câu tiếp theo.', 'info');
+          } else if (state === 'playing') {
+            totalRounds = (sync && sync.totalRounds) || 0;
+            showScreen('screen-game-player');
+            showToast('👋 Đã vào phòng! Chuẩn bị sang câu hỏi.', 'info');
+          } else {
+            showScreen('screen-player-lobby');
+          }
         } else {
           showToast(response?.error || 'Không thể tham gia phòng.', 'error');
         }
@@ -1365,19 +2006,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    const btnToggleYtVideo = document.getElementById('btn-toggle-yt-video');
-    if (btnToggleYtVideo) {
-      btnToggleYtVideo.addEventListener('click', () => {
-        const shield = document.getElementById('mpc-shield');
-        if (shield) {
-          const isRevealed = shield.classList.toggle('revealed');
-          btnToggleYtVideo.textContent = isRevealed
-            ? '🛡️ Che màn hình video lại'
-            : '👁️ Hiện màn hình video (nếu chưa nghe tiếng)';
-        }
-      });
-    }
-
     const btnStopPreview = document.getElementById('btn-stop-preview');
     if (btnStopPreview) {
       btnStopPreview.addEventListener('click', () => {
@@ -1394,14 +2022,25 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
+    function triggerEndGame() {
+      if (!isHost) return;
+      if (confirm('Kết thúc trò chơi ngay và hiển thị bảng xếp hạng chung cuộc?')) {
+        socket.emit('end-game', (res) => {
+          if (!res || !res.success) {
+            showToast('Không thể kết thúc trò chơi.', 'error');
+          }
+        });
+      }
+    }
+
     const btnEndGame = document.getElementById('btn-end-game');
     if (btnEndGame) {
-      btnEndGame.addEventListener('click', () => {
-        if (confirm('Kết thúc trò chơi?')) {
-          // The server should handle the game-over flow
-          showScreen('screen-game-over');
-        }
-      });
+      btnEndGame.addEventListener('click', triggerEndGame);
+    }
+
+    const btnEndGameResults = document.getElementById('btn-end-game-results');
+    if (btnEndGameResults) {
+      btnEndGameResults.addEventListener('click', triggerEndGame);
     }
 
     // ── Player Game Screen Controls ──
@@ -1447,13 +2086,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (feedbackEl) {
           if (response.isFirst && response.correct) {
             feedbackEl.textContent = '🥇 Nhanh nhất! Đúng rồi!';
-            feedbackEl.className = 'feedback first';
+            feedbackEl.className = 'answer-feedback first';
           } else if (response.correct) {
             feedbackEl.textContent = '✅ Đúng rồi!';
-            feedbackEl.className = 'feedback correct';
+            feedbackEl.className = 'answer-feedback correct';
           } else {
             feedbackEl.textContent = '❌ Sai rồi!';
-            feedbackEl.className = 'feedback wrong';
+            feedbackEl.className = 'answer-feedback wrong';
           }
           feedbackEl.hidden = false;
         }
@@ -1469,8 +2108,10 @@ document.addEventListener('DOMContentLoaded', () => {
         socket.emit('next-round', (response) => {
           if (response && response.gameOver) {
             // game-over event will handle showing the final screen
-          } else {
+          } else if (response && response.success) {
             showScreen(isHost ? 'screen-game-host' : 'screen-game-player');
+          } else {
+            showToast('Không thể chuyển sang câu tiếp theo.', 'error');
           }
         });
       });
@@ -1494,11 +2135,59 @@ document.addEventListener('DOMContentLoaded', () => {
     socket.on('player-joined', (data) => {
       currentPlayers = data.players || [];
       renderPlayerLists(currentPlayers);
+
+      if (isDisplay) {
+        renderDisplayPlayers(currentPlayers);
+        if (data.leaderboard) {
+          renderDisplayLeaderboard(document.getElementById('display-live-leaderboard'), data.leaderboard);
+          renderDisplayLeaderboard(document.getElementById('display-results-leaderboard'), data.leaderboard);
+        }
+        if (data.joinedPlayerName) {
+          showToast(`👋 ${data.joinedPlayerName} vừa vào phòng!`, 'info', 2500);
+        }
+        return;
+      }
+
+      if (isHost && currentRound > 0) {
+        renderAnswerStatus(currentPlayers, answeredPlayers);
+        const trackerText = document.getElementById('answer-tracker') || document.getElementById('answer-tracker-text');
+        if (trackerText) {
+          trackerText.textContent = `Đã trả lời: ${answeredPlayers.size} / ${currentPlayers.length}`;
+        }
+        if (data.joinedPlayerName) {
+          showToast(`👋 ${data.joinedPlayerName} vừa tham gia phòng!`, 'info', 2500);
+        }
+      }
     });
 
     socket.on('player-left', (data) => {
       currentPlayers = data.players || [];
       renderPlayerLists(currentPlayers);
+
+      // Prune disconnected players from answeredPlayers so Host tracker stays accurate
+      const activeIds = new Set(currentPlayers.map(p => p.id));
+      answeredPlayers.forEach((id) => {
+        if (!activeIds.has(id)) {
+          answeredPlayers.delete(id);
+        }
+      });
+
+      if (isDisplay) {
+        renderDisplayPlayers(currentPlayers);
+        if (data.leaderboard) {
+          renderDisplayLeaderboard(document.getElementById('display-live-leaderboard'), data.leaderboard);
+          renderDisplayLeaderboard(document.getElementById('display-results-leaderboard'), data.leaderboard);
+        }
+        return;
+      }
+
+      if (isHost && currentRound > 0) {
+        renderAnswerStatus(currentPlayers, answeredPlayers);
+        const trackerText = document.getElementById('answer-tracker') || document.getElementById('answer-tracker-text');
+        if (trackerText) {
+          trackerText.textContent = `Đã trả lời: ${answeredPlayers.size} / ${currentPlayers.length}`;
+        }
+      }
     });
 
     // ── Game Started ──
@@ -1510,8 +2199,56 @@ document.addEventListener('DOMContentLoaded', () => {
 
       currentPlayers = data.players || [];
 
+      if (isDisplay) {
+        const roundBadge = document.getElementById('display-round-indicator');
+        if (roundBadge) roundBadge.textContent = 'Chuẩn bị bắt đầu...';
+        renderDisplayPlayers(currentPlayers);
+        renderDisplayFastestList(
+          document.getElementById('display-fastest-list'),
+          [],
+          '⏳ Chuẩn bị sang câu hỏi đầu tiên...'
+        );
+        renderDisplayLeaderboard(document.getElementById('display-live-leaderboard'), currentPlayers);
+        setDisplayView('display-view-active', true);
+        return;
+      }
+
       if (!isHost) {
         showScreen('screen-game-player');
+      }
+    });
+
+    // ── Host-Only Round Answer (so Host/MC always sees the answer on Laptop) ──
+
+    socket.on('host-round-answer', (data) => {
+      if (!isHost || isDisplay) return;
+      currentRoundAnswer = fixMojibake((data && data.correctAnswer) || '');
+      const hostAnsEl = document.getElementById('current-song-title');
+      if (hostAnsEl) {
+        hostAnsEl.textContent = currentRoundAnswer || '---';
+      }
+    });
+
+    // ── Live Round Update (LED Display & Host: fastest + live leaderboard) ──
+
+    socket.on('live-round-update', (data) => {
+      if (!data) return;
+      if (isDisplay) {
+        const counterEl = document.getElementById('display-answered-counter');
+        if (counterEl) {
+          counterEl.textContent = `Đã trả lời: ${data.totalAnswered || 0} / ${data.totalPlayers || 0}`;
+        }
+        const playerCountEl = document.getElementById('display-player-count');
+        if (playerCountEl && data.totalPlayers != null) {
+          playerCountEl.textContent = data.totalPlayers;
+        }
+        renderDisplayFastestList(document.getElementById('display-fastest-list'), data.fastestCorrect || []);
+        renderDisplayLeaderboard(document.getElementById('display-live-leaderboard'), data.leaderboard || []);
+      } else if (isHost && currentRound > 0) {
+        const trackerText = document.getElementById('answer-tracker') || document.getElementById('answer-tracker-text');
+        if (trackerText && data.totalAnswered != null && data.totalPlayers != null) {
+          trackerText.textContent = `Đã trả lời: ${data.totalAnswered} / ${data.totalPlayers}`;
+        }
       }
     });
 
@@ -1520,7 +2257,29 @@ document.addEventListener('DOMContentLoaded', () => {
     socket.on('round-start', (data) => {
       currentRound = data.round;
       totalRounds = data.totalRounds;
+      currentRoundDuration = data.duration || 30;
       hasAnswered = false;
+
+      if (isDisplay) {
+        const roundBadge = document.getElementById('display-round-indicator');
+        if (roundBadge) roundBadge.textContent = `Câu ${currentRound} / ${totalRounds}`;
+
+        const hintEl = document.getElementById('display-hint');
+        if (hintEl && data.hintLength != null) {
+          const wordText = data.wordCount ? ` (${data.wordCount} từ)` : '';
+          hintEl.textContent = `💡 Gợi ý: ${data.hintLength} chữ cái${wordText}`;
+        }
+
+        const counterEl = document.getElementById('display-answered-counter');
+        if (counterEl) {
+          counterEl.textContent = `Đã trả lời: 0 / ${currentPlayers.length}`;
+        }
+
+        renderDisplayFastestList(document.getElementById('display-fastest-list'), []);
+        setDisplayView('display-view-active', true);
+        startTimer(data.duration);
+        return; // LED Display MUST remain completely muted!
+      }
 
       // Update round indicators everywhere
       const roundEls = [
@@ -1536,6 +2295,14 @@ document.addEventListener('DOMContentLoaded', () => {
         // ── Host view ──
         showScreen('screen-game-host');
         mountUnifiedPlayer('mount-host-player');
+
+        // Immediately display current song title on Host Laptop (fallback before host-round-answer arrives)
+        const songObj = songs[currentRound - 1];
+        currentRoundAnswer = songObj ? fixMojibake(songObj.title) : '';
+        const hostAnsEl = document.getElementById('current-song-title');
+        if (hostAnsEl) {
+          hostAnsEl.textContent = currentRoundAnswer || '---';
+        }
 
         // Toggle round-control buttons
         const nextBtn = document.getElementById('btn-next-round');
@@ -1591,7 +2358,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Player Answered (host only) ──
 
     socket.on('player-answered', (data) => {
-      if (!isHost) return;
+      if (!isHost || isDisplay) return;
 
       answeredPlayers.add(data.playerId);
       renderAnswerStatus(currentPlayers, answeredPlayers);
@@ -1612,6 +2379,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       stopAllGameAudio();
 
+      if (isDisplay) {
+        try {
+          renderDisplayRoundEnd(data);
+        } catch (err) {
+          console.error('Lỗi hiển thị kết quả LED:', err);
+        }
+        return;
+      }
+
       // Render results and show the results screen
       try {
         renderRoundResults(data);
@@ -1625,8 +2401,20 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Game Over ──
 
     socket.on('game-over', (data) => {
-      // Stop any playing audio
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
       stopAllGameAudio();
+
+      if (isDisplay) {
+        try {
+          renderDisplayGameOver(data);
+        } catch (err) {
+          console.error('Lỗi hiển thị chung cuộc LED:', err);
+        }
+        return;
+      }
 
       try {
         renderGameOver(data);
@@ -1637,11 +2425,57 @@ document.addEventListener('DOMContentLoaded', () => {
       showScreen('screen-game-over');
     });
 
+    // ── Delegated Kick Player Handler (Host only) ──
+
+    document.addEventListener('click', (e) => {
+      const kickBtn = e.target.closest('[data-kick-id]');
+      if (!kickBtn || !isHost || isDisplay) return;
+      const targetId = kickBtn.getAttribute('data-kick-id');
+      const targetName = kickBtn.getAttribute('data-kick-name') || 'người chơi này';
+      if (!targetId) return;
+      if (confirm(`Mời "${targetName}" ra khỏi phòng?`)) {
+        socket.emit('kick-player', { playerId: targetId }, (res) => {
+          if (res && res.success) {
+            showToast(`🚫 Đã mời "${res.kickedPlayerName || targetName}" ra khỏi phòng.`, 'info', 2500);
+          } else {
+            showToast((res && res.error) || 'Không thể kick người chơi.', 'error');
+          }
+        });
+      }
+    });
+
+    // ── Kicked by Host ──
+
+    socket.on('kicked', (data) => {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      stopAllGameAudio();
+      roomCode = '';
+      hasAnswered = false;
+      showToast((data && data.reason) || '🚫 Bạn đã bị chủ phòng mời ra khỏi phòng.', 'error', 5000);
+      showScreen('screen-home');
+    });
+
     // ── Room Closed ──
 
     socket.on('room-closed', (data) => {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
       stopAllGameAudio();
-      showToast(data.reason || 'Phòng đã bị đóng.', 'warning', 2000);
+
+      if (isDisplay) {
+        const errEl = document.getElementById('display-error-message');
+        if (errEl) errEl.textContent = (data && data.reason) || 'Chủ phòng đã kết thúc hoặc đóng phòng chơi.';
+        setDisplayView('display-view-error', false);
+        showToast('Phòng đã được đóng bởi chủ phòng.', 'warning', 3000);
+        return;
+      }
+
+      showToast((data && data.reason) || 'Phòng đã bị đóng.', 'warning', 2000);
       setTimeout(() => {
         window.location.reload();
       }, 2000);
@@ -1649,13 +2483,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Connection error handling ──
 
+    socket.on('connect', () => {
+      if (isDisplay && roomCode) {
+        emitJoinDisplay();
+      }
+    });
+
     socket.on('connect_error', () => {
       showToast('Mất kết nối tới server. Đang thử lại...', 'error');
     });
 
-    socket.on('reconnect', () => {
-      showToast('Đã kết nối lại!', 'success');
-    });
+    if (socket.io && typeof socket.io.on === 'function') {
+      socket.io.on('reconnect', () => {
+        showToast('Đã kết nối lại!', 'success');
+      });
+    }
   }
 
   // ─── Bootstrap ────────────────────────────────────────────────────────────
