@@ -134,7 +134,7 @@
       .u205{
         position:relative;
         width:100%;
-        max-width:340px;
+        max-width:420px;
         height:270px;
         display:flex;
         flex-direction:column;
@@ -150,9 +150,11 @@
         margin:4px auto;
       }
       .u205-sea{position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(transparent,color-mix(in srgb,var(--ux-accent-2) 12%,transparent));pointer-events:none}
-      .u205-wd{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:2px;cursor:default;touch-action:none;user-select:none}
-      .u205-l{position:relative;display:inline-block;font-size:54px;line-height:1;font-weight:900;letter-spacing:-.02em;color:color-mix(in oklab,var(--ux-accent) calc(var(--t,0) * 100%),var(--ux-ink));transform:translateY(var(--y,0px)) scaleY(var(--sy,1));transform-origin:50% 100%;will-change:transform}
+      .u205-wd{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:1px;cursor:default;touch-action:none;user-select:none;white-space:nowrap}
+      .u205-l{position:relative;display:inline-block;font-size:clamp(26px, 8vw, 40px);line-height:1;font-weight:900;letter-spacing:-.02em;color:color-mix(in oklab,var(--ux-accent) calc(var(--t,0) * 100%),var(--ux-ink));transform:translateY(var(--y,0px)) scaleY(var(--sy,1));transform-origin:50% 100%;will-change:transform}
       .u205-l::after{content:"";position:absolute;left:12%;right:12%;bottom:-14px;height:6px;border-radius:50%;background:var(--ux-shadow-strong);opacity:calc(.5 - var(--t,0) * .35);transform:translateY(calc(var(--y,0px) * -1)) scaleX(calc(1 - var(--t,0) * .5));filter:blur(2px)}
+      .u205-l.u205-space{width:0.35em}
+      .u205-l.u205-space::after{display:none}
       .u205-ft{position:relative;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:18px;background:var(--ux-surface-2);border:1px solid var(--ux-line)}
       .u205-ft label{display:flex;flex-direction:column;gap:6px;flex:1;font-size:11.5px;font-weight:700;color:var(--ux-ink-3)}
       .u205-ft label span{display:flex;justify-content:space-between}
@@ -163,7 +165,7 @@
       </style>
       <div class="ux u205">
         <div class="u205-sea" aria-hidden="true"></div>
-        <div class="u205-wd" role="img" aria-label="MUSIC"></div>
+        <div class="u205-wd" role="img" aria-label="Happy Friday"></div>
         <div class="u205-ft">
           <label><span>Wave height<b class="u205-v">34</b></span><input class="u205-r" type="range" min="10" max="64" value="34" aria-label="Wave height"></label>
           <button class="u205-go" type="button">Send a wave</button>
@@ -176,11 +178,13 @@
         if (!root) return;
         var wd = root.querySelector('.u205-wd'), range = root.querySelector('.u205-r'), val = root.querySelector('.u205-v');
         var rm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var WORD = 'MUSIC', SIG = 34;
+        var WORD = 'Happy Friday', SIG = 34;
         var amp = 34, px = null, pulse = null, raf = 0;
         var L = Array.from(WORD).map(function (ch) {
           var s = document.createElement('span');
-          s.className = 'u205-l'; s.textContent = ch; s.setAttribute('aria-hidden', 'true');
+          s.className = ch === ' ' ? 'u205-l u205-space' : 'u205-l';
+          s.textContent = ch === ' ' ? '\u00A0' : ch;
+          s.setAttribute('aria-hidden', 'true');
           wd.appendChild(s);
           return { el: s, x: 0, y: 0, v: 0 };
         });
